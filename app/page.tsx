@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Image from "next/image";
 import carImg from '@/public/driveeasy-car.svg';
 import lockImg from '@/public/driveeasy-lock.svg';
@@ -21,7 +22,7 @@ export default function Home() {
         </div>
 
         <div className="w-full max-w-xs sm:max-w-sm flex flex-col gap-4 mt-48 sm:mt-0">
-          <button className="flex items-center gap-2 px-8 py-5 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl shadow-xl">
+          <Link href="/customer" className="flex items-center gap-2 px-8 py-5 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl shadow-xl">
             <Image 
             src={carImg}
             alt="driveeasy-car"
@@ -31,9 +32,9 @@ export default function Home() {
             <h2 className="max-w-md text-2xl font-bold leading-10 tracking-tight text-slate-950 drop-shadow-[0_1.5px_1.5px_rgba(255,255,255,0.4)]">
               [ CUSTOMER PORTAL ]
             </h2>
-          </button>
+          </Link>
 
-          <button className="flex items-center gap-2 px-8 py-5 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl shadow-xl">
+          <Link href="/staff" className="flex items-center gap-2 px-8 py-5 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl shadow-xl">
             <Image 
             src={lockImg}
             alt="driveeasy-lock"
@@ -43,7 +44,7 @@ export default function Home() {
             <h3 className="max-w-md text-2xl font-bold leading-10 tracking-tight text-slate-950 drop-shadow-[0_1.5px_1.5px_rgba(255,255,255,0.4)]">
               [ STAFF PORTAL ]
             </h3>
-          </button>
+          </Link>
         </div>
 
       </main>
