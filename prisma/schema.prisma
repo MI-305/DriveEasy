@@ -13,3 +13,29 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+model Customer {
+  id                 String    @id @default(uuid())
+  username           String    @unique
+  email              String?   @unique 
+  phoneNumber        String?   @unique 
+  passwordHash       String
+  twoFactorStatus    String    @default("PENDING") // PENDING, SKIPPED, or ACTIVE
+  twoFactorCode      String?   
+  twoFactorExpiresAt DateTime? 
+  createdAt          DateTime  @default(now())
+}
+
+model Staff {
+  id                 String    @id @default(uuid())
+  username           String    @unique
+  email              String?   @unique
+  phoneNumber        String?   @unique
+  passwordHash       String
+  twoFactorStatus    String    @default("PENDING")
+  role               String    @default("STAFF")
+  twoFactorCode      String?   
+  twoFactorExpiresAt DateTime? 
+  createdAt          DateTime  @default(now())
+}
+
