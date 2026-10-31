@@ -15,18 +15,41 @@ export default function StaffPortal() {
   });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
+    // Explicitly casting name as a key of your state object
+    const name = e.target.name as keyof typeof loginData; 
+    const { value } = e.target;
+
     setLoginData((prev) => ({
       ...prev,
       [name]: value
     }));
   };
 
-  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    console.log("Submitted Login Data:", loginData)
-    router.push("/2FA?role=staff");
-  }
+    try {
+      const response = await fetch("/api/staff/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: loginData.staffID,
+          username: loginData.username,
+          identifier: loginData.emailOrPhone || undefined,
+          password: loginData.password,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) return alert(data.error || "Staff creation failed.");
+
+      // Direct safely to the staff onboarding flow
+      router.push(`/auth-2fa/setup?userId=${data.staff.staffID}&accountType=staff`);
+
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
 
   return (
     <div className="h-screen w-full flex flex-col items-center pt-10 pb-4 bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-900">
@@ -44,7 +67,7 @@ export default function StaffPortal() {
             </Link>
         </div>
 
-        <form onSubmit={handleSubmit} className="w-full max-w-5xl flex-1 h-full bg-white/10 border-3 border-black rounded-xl shadow-xl flex flex-col gap-6 h-auto">
+        <form onSubmit={handleSubmit} className="w-full max-w-5xl flex-1 h-full bg-white/10 border-3 border-black rounded-xl shadow-xl flex flex-col gap-6">
           
           <div className="items-start px-32.5 pt-35 text-3xl font-semibold">
             <label htmlFor="staffID">Staff ID:</label>

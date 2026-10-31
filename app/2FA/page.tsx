@@ -7,25 +7,51 @@ function TWOFAPortalContent() {
 
   const router = useRouter();
   const searchParams = useSearchParams();
-  const role = searchParams.get("role");
+  const accountType = searchParams.get("accountType");
+  const userId = searchParams.get("userId");
 
-  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
+  // Replace line 13 with this:
+const handleSubmit = async (e: React.BaseSyntheticEvent<SubmitEvent, HTMLFormElement, HTMLFormElement>) => {
     e.preventDefault();
 
-    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    const actionValue = submitter?.value;
+    const submiter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const actionValue = submiter?.value;
 
     if (actionValue === "yes") {
-        router.push(`/2FA/setup?role=${role}`);
+        // Forward both role and userId to the setup panel
+        router.push(`/2FA/setup?userId=${userId}&role=${accountType}`);
     } else {
-        if (role == "staff") {
+        try {
+        // 🌟 Tell the backend that this user decided to skip 2FA setup
+        const response = await fetch("/api/auth-2fa/setup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+            userId,
+            accountType: accountType, // maps cleanly to your backend logic
+            action: "skip",
+            }),
+        });
+
+        if (!response.ok) {
+            const data = await response.json();
+            alert(data.error || "Failed to update 2FA choice.");
+            return;
+        }
+
+        // If database status successfully flipped to SKIPPED, proceed to dashboard
+        if (accountType === "staff") {
             router.push("/staff/dashboard");
         } else {
             router.push("/customer/dashboard");
         }
+        } catch (error) {
+        console.error("2FA skip handling error:", error);
+        }
     }
-    
-  }
+  };
+
+
 
   return (
     <div className="h-screen w-full flex flex-col items-center pt-10 pb-4 bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-900">

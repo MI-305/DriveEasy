@@ -12,19 +12,53 @@ function TWOFAPortalContent() {
 
   const router = useRouter();
   const searchParams = useSearchParams();
-  const role = searchParams.get("role");
+  const accountType = searchParams.get("accountType");
   const [errorMsg, setErrorMsg] = useState("");
 
-  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
     if (!verificationData.email.trim() && !verificationData.phoneNumber.trim()) {
-      setErrorMsg("Please provide either an email address and/or a phone number to continue.")
+      setErrorMsg("Please provide either an email address and/or a phone number to continue.");
       return;
     }
+
     setErrorMsg("");
-    console.log("Submitted Verification Data:", verificationData)
-    router.push(`/2FA/verification?role=${role}`);
-  }
+    console.log("Submitting Verification Data:", verificationData);
+
+    try {
+      const userId = searchParams.get("userId");
+      const accountType = searchParams.get("accountType");
+
+      // 🌟 Send preferred 2FA routes to your MySQL backend
+      const response = await fetch("/api/auth-2fa/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId,
+          accountType: accountType,
+          action: "initialize",
+          email: verificationData.email || undefined,
+          phoneNumber: verificationData.phoneNumber || undefined,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setErrorMsg(data.error || "Failed to initialize 2FA routing settings.");
+        return;
+      }
+
+      // Forward them to the text block input screen to verify the code they just received
+      router.push(`/2FA/verification?userId=${userId}&accountType=${accountType}`);
+
+    } catch (error) {
+      console.error("2FA initial transmission error:", error);
+      setErrorMsg("A connectivity breakdown occurred. Try again.");
+    }
+  };
+
 
   return (
     <div className="h-screen w-full flex flex-col items-center pt-10 pb-4 bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-900">

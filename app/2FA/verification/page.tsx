@@ -7,7 +7,7 @@ import Link from "next/link";
 function TWOFAPortalContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const role = searchParams.get("role");
+  const accountType = searchParams.get("accountType");
 
   const[code, setCode] = useState<string[]>(new Array(6).fill(""));
   const[errorMsg, setErrorMsg] = useState("");
@@ -31,9 +31,10 @@ function TWOFAPortalContent() {
     }
   };
 
-  const handleVerifySubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
+  const handleVerifySubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if(code.some((digit) => digit === "")) {
+
+    if (code.some((digit) => digit === "")) {
       setErrorMsg("Please fill out all 6 code slots to proceed with authentication.");
       return;
     }
@@ -42,12 +43,40 @@ function TWOFAPortalContent() {
     const finalMergedCode = code.join("");
     console.log("Submitting Verification Token Request:", finalMergedCode);
 
-    if (role == "staff") {
-      router.push("/staff/dashboard");
-    } else {
-      router.push("/customer/dashboard");
+    try {
+      const userId = searchParams.get("userId");
+
+      // 🌟 Confirm the code typed matches the one saved in your database
+      const response = await fetch("/api/auth-2fa/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId,
+          accountType: accountType,
+          code: finalMergedCode,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setErrorMsg(data.error || "Verification failed. The code may be incorrect or expired.");
+        return;
+      }
+
+      // Code matched, database cleared, and security cookies are planted! 
+      if (accountType === "staff") {
+        router.push("/staff/dashboard");
+      } else {
+        router.push("/customer/dashboard");
+      }
+
+    } catch (error) {
+      console.error("Verification processing error:", error);
+      setErrorMsg("An unexpected verification processing failure occurred.");
     }
-  }
+  };
+
 
 
   return (
