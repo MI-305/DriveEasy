@@ -33,16 +33,31 @@ export default function CustomerPortal() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           username: loginData.username,
-          identifier: loginData.emailOrPhone || undefined,
           password: loginData.password,
+          // Send both variants to guarantee your backend catches it perfectly!
+          identifier: loginData.emailOrPhone || undefined,
+          emailOrPhone: loginData.emailOrPhone || undefined,
+          email: loginData.emailOrPhone || undefined,
         }),
       });
 
-      const data = await response.json();
+
+      // 1. Grab raw text first to prevent crashing on empty backend responses
+      const text = await response.text();
+      if (!text) {
+        return alert("Server sent back an empty response. Check your terminal backend console errors!");
+      }
+
+      // 2. Parse the verified text safely into a JSON object
+      const data = JSON.parse(text);
       if (!response.ok) return alert(data.error || "Registration failed.");
 
-      // Direct safely to the customer onboarding flow
-      router.push(`/auth-2fa/setup?userId=${data.customer.username}&accountType=customer`);
+      // 3. Optional chaining (?.) prevents a crash if data.customer doesn't exist
+      const targetUsername = data?.customer?.username || data?.username || loginData.username;
+
+      // 4. Safely push routing using the verified username string
+      router.push(`/2FA?userId=${targetUsername}&accountType=customer`);
+
 
     } catch (error) {
       console.error(error);

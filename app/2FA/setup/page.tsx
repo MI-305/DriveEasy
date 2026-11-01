@@ -12,7 +12,6 @@ function TWOFAPortalContent() {
 
   const router = useRouter();
   const searchParams = useSearchParams();
-  const accountType = searchParams.get("accountType");
   const [errorMsg, setErrorMsg] = useState("");
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -35,7 +34,8 @@ function TWOFAPortalContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId,
+          userId: userId,
+          username: userId,
           accountType: accountType,
           action: "initialize",
           email: verificationData.email || undefined,
