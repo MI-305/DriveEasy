@@ -25,7 +25,7 @@ export async function readCars(): Promise<Car[]> {
   }
 }
 
-async function writeCars(cars: Car[]): Promise<void> {
+export async function writeCars(cars: Car[]): Promise<void> {
   await mkdir(/*turbopackIgnore: true*/ path.dirname(dataFile()), { recursive: true });
   await writeFile(/*turbopackIgnore: true*/ dataFile(), JSON.stringify(cars, null, 2));
 }
