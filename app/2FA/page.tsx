@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { TwoFactorShell } from "@/components/auth/TwoFactorShell";
-import { buttonStyles, errorStyles } from "@/components/auth/styles";
+import { buttonStyles, errorStyles } from "@/components/layouts/styles";
 import { useTwoFactorParams } from "@/hooks/useTwoFactorParams";
 import { postJson } from "@/app/lib/api";
 import { DASHBOARD, twoFactorIdentity, twoFactorUrl } from "@/app/lib/auth";

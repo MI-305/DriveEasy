@@ -40,4 +40,10 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# UI-6.1 local car data (each person keeps their own test cars)
+/data
+
+# local HTTPS certificates (made by npm run dev:https)
+/certificates
+
 /app/generated/prisma
