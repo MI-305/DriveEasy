@@ -15,8 +15,7 @@ datasource db {
 }
 
 model Customer {
-  id                 String    @id @default(uuid())
-  username           String    @unique
+  username           String    @id
   email              String?   @unique 
   phoneNumber        String?   @unique
   twoFactorEmail     String?   
@@ -25,6 +24,7 @@ model Customer {
   twoFactorStatus    String    @default("PENDING") // PENDING, SKIPPED, or ACTIVE
   twoFactorCode      String?   
   twoFactorExpiresAt DateTime? 
+  twoFactorAttempts  Int       @default(0)
   createdAt          DateTime  @default(now())
 }
 
@@ -40,6 +40,7 @@ model Staff {
   role               String    @default("STAFF")
   twoFactorCode      String?   
   twoFactorExpiresAt DateTime? 
+  twoFactorAttempts  Int       @default(0)
   createdAt          DateTime  @default(now())
 }
 

@@ -1,93 +1,57 @@
-import { NextResponse } from 'next/server';
-import bcrypt from 'bcrypt';
-import crypto from 'crypto';
-import { db } from '@/app/lib/db';
-
-const SECRET_KEY = process.env.ENCRYPTION_SECRET || 'a_permanent_secure_64_character_secret_key_here';
+import { NextResponse } from "next/server";
+import { db } from "@/app/lib/db";
+import { accounts, sessionFor } from "@/app/lib/accounts";
+import { contactFilter, parseContact } from "@/app/lib/contact";
+import { fail } from "@/app/lib/http";
+import { checkPassword } from "@/app/lib/password";
+import { attachPending, attachSession } from "@/app/lib/session";
+import { deliverTwoFactorCode, issueCode } from "@/app/lib/twoFactor";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { identifier, password } = body;
-
-    if (!identifier || !password) {
-      return NextResponse.json({ error: "Credentials are required." }, { status: 400 });
+    const { identifier, password } = (await request.json().catch(() => null)) ?? {};
+    if (typeof identifier !== "string" || typeof password !== "string" || !identifier.trim() || !password) {
+      return fail("Credentials are required.", 400);
     }
 
-    const cleanIdentifier = identifier.trim();
-
-    // Find staff by registration username, email, or phone
+    // Staff can sign in with username, email or phone number.
+    const username = identifier.trim();
+    const contact = parseContact(username);
     const staff = await db.staff.findFirst({
-      where: {
-        OR: [
-          { username: cleanIdentifier },
-          { email: cleanIdentifier.toLowerCase() },
-          { phoneNumber: cleanIdentifier }
-        ]
-      }
+      where: { OR: [{ username }, ...(contact ? [contactFilter(contact)] : [])] },
     });
 
-    if (!staff || !(await bcrypt.compare(password, staff.passwordHash))) {
-      return NextResponse.json({ error: "Invalid staff credentials." }, { status: 401 });
-    }
+    const passwordOk = await checkPassword(staff?.passwordHash, password);
+    if (!staff || !passwordOk) return fail("Invalid staff credentials.", 401);
 
-    // 🌟 INTERCEPT FLOW IF 2FA IS ENROLLED
-    if (staff.twoFactorStatus === 'ACTIVE') {
-      const pinCode = crypto.randomInt(100000, 999999).toString();
-      const expiresAt = new Date(Date.now() + 1000 * 60 * 10); // 10 minutes
+    if (staff.twoFactorStatus === "ACTIVE") {
+      const { code, fields } = issueCode();
+      await accounts.staff.update(staff.id, fields);
 
-      await db.staff.update({
-        where: { id: staff.id },
-        data: { twoFactorCode: pinCode, twoFactorExpiresAt: expiresAt }
+      const deliveryMethods = await deliverTwoFactorCode({
+        code,
+        email: staff.twoFactorEmail || staff.email,
+        phone: staff.twoFactorPhone || staff.phoneNumber,
       });
 
-      const targetEmail = staff.twoFactorEmail || staff.email;
-      const targetPhone = staff.twoFactorPhone || staff.phoneNumber;
-
-      console.log(`[DEVELOPMENT] Staff 2FA Pin: ${pinCode} sent to Email: ${targetEmail} / SMS: ${targetPhone}`);
-
-      return NextResponse.json({
+      const response = NextResponse.json({
         message: "2FA verification required.",
         requires2FA: true,
         userId: staff.id,
         accountType: "staff",
-        deliveryMethods: { email: !!targetEmail, sms: !!targetPhone }
-      }, { status: 200 });
+        deliveryMethods,
+      });
+      return attachPending(response, "staff", staff.id, "login");
     }
-
-    // 🌟 STANDARD LOGIN (If 2FA is SKIPPED or PENDING)
-    const sessionPayload = JSON.stringify({
-      id: staff.id,
-      username: staff.username,
-      role: staff.role,
-      type: "staff_account",
-      expiresAt: Date.now() + 1000 * 60 * 60 * 12 // 12 hours
-    });
-
-    const base64Payload = Buffer.from(sessionPayload).toString('base64url');
-    const signature = crypto.createHmac('sha256', SECRET_KEY).update(base64Payload).digest('base64url');
-    const secureToken = `${base64Payload}.${signature}`;
 
     const response = NextResponse.json({
       message: "Staff login successful",
       requires2FA: false,
-      staff: { id: staff.id, username: staff.username, role: staff.role }
-    }, { status: 200 });
-
-    response.cookies.set({
-      name: "staff_session",
-      value: secureToken,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 60 * 60 * 12,
-      path: "/",
+      staff: { id: staff.id, username: staff.username, role: staff.role },
     });
-
-    return response;
-
+    return attachSession(response, sessionFor("staff", staff));
   } catch (error) {
     console.error("Staff Login Error:", error);
-    return NextResponse.json({ error: "An unexpected error occurred." }, { status: 500 });
+    return fail("An unexpected error occurred.", 500);
   }
 }

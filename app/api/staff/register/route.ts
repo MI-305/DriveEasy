@@ -1,86 +1,55 @@
-import { NextResponse } from 'next/server';
-import bcrypt from 'bcrypt';
-import { db } from '@/app/lib/db';
+import { NextResponse } from "next/server";
+import { db } from "@/app/lib/db";
+import { readContact } from "@/app/lib/contact";
+import { fail } from "@/app/lib/http";
+import { hashPassword, validatePassword } from "@/app/lib/password";
+import { conflictFilter, conflictMessage, isUniqueViolation } from "@/app/lib/registration";
+import { attachPending } from "@/app/lib/session";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { username, email, phoneNumber, password, role } = body;
+    const body = (await request.json().catch(() => null)) ?? {};
+    const username = typeof body.username === "string" ? body.username.trim() : "";
+    const password = typeof body.password === "string" ? body.password : "";
 
-    // 1. Validate mandatory fields based on your Staff schema
-    if (!username || !password) {
-      return NextResponse.json(
-        { error: "Username and password are required." },
-        { status: 400 }
-      );
-    }
+    if (!username || !password) return fail("Username and password are required.", 400);
 
-    const cleanUsername = username.trim();
-    const cleanEmail = email ? email.trim().toLowerCase() : null;
-    const cleanPhone = phoneNumber ? phoneNumber.trim() : null;
-    
-    // Fallback to "STAFF" if no specific role is assigned during creation
-    const assignRole = role ? role.trim().toUpperCase() : "STAFF"; 
+    const passwordError = validatePassword(password);
+    if (passwordError) return fail(passwordError, 400);
 
-    // 2. Check for pre-existing accounts to prevent Prisma @unique rule crashes
-    const existingStaff = await db.staff.findFirst({
-      where: {
-        OR: [
-          { username: cleanUsername },
-          ...(cleanEmail ? [{ email: cleanEmail }] : []),
-          ...(cleanPhone ? [{ phoneNumber: cleanPhone }] : []),
-        ],
-      },
+    const contact = readContact(body);
+    if (!contact.ok) return fail(contact.error, 400);
+
+    const { email, phoneNumber } = contact;
+    const wanted = { username, email, phoneNumber };
+
+    const existing = await db.staff.findFirst({ where: { OR: conflictFilter(wanted) } });
+    if (existing) return fail(conflictMessage(existing, wanted, true), 409);
+
+    // The role is never taken from the request: anyone could otherwise register as ADMIN.
+    // Promote accounts through a seed script or an admin-only endpoint instead.
+    const staff = await db.staff.create({
+      data: { ...wanted, passwordHash: await hashPassword(password), role: "STAFF" },
     });
 
-    if (existingStaff) {
-      if (existingStaff.username === cleanUsername) {
-        return NextResponse.json({ error: "Staff username is already taken." }, { status: 409 });
-      }
-      if (cleanEmail && existingStaff.email === cleanEmail) {
-        return NextResponse.json({ error: "Staff email is already registered." }, { status: 409 });
-      }
-      if (cleanPhone && existingStaff.phoneNumber === cleanPhone) {
-        return NextResponse.json({ error: "Staff phone number is already registered." }, { status: 409 });
-      }
-    }
-
-    // 3. Hash the plain-text password using bcrypt (10 salt rounds)
-    const saltRounds = 10;
-    const passwordHash = await bcrypt.hash(password, saltRounds);
-
-    // 4. Write the new staff member into your database
-    const newStaff = await db.staff.create({
-      data: {
-        username: cleanUsername,
-        email: cleanEmail,
-        phoneNumber: cleanPhone,
-        passwordHash: passwordHash,
-        role: assignRole,
-        // twoFactorStatus automatically defaults to "PENDING" per your schema
-      },
-    });
-
-    // 5. Respond with success metadata (leaving out the passwordHash entirely)
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         message: "Staff member registered successfully!",
         staff: {
-          id: newStaff.id,
-          username: newStaff.username,
-          email: newStaff.email,
-          phoneNumber: newStaff.phoneNumber,
-          role: newStaff.role,
+          id: staff.id,
+          username: staff.username,
+          email: staff.email,
+          phoneNumber: staff.phoneNumber,
+          role: staff.role,
         },
       },
       { status: 201 }
     );
-
+    // Lets the 2FA setup/skip steps know who just registered.
+    return attachPending(response, "staff", staff.id, "enroll");
   } catch (error) {
+    if (isUniqueViolation(error)) return fail("An account with these details already exists.", 409);
     console.error("Staff Registration API Error:", error);
-    return NextResponse.json(
-      { error: "An unexpected error occurred during staff registration." },
-      { status: 500 }
-    );
+    return fail("An unexpected error occurred during staff registration.", 500);
   }
 }

@@ -1,96 +1,59 @@
-import { NextResponse } from 'next/server';
-import bcrypt from 'bcrypt';
-import crypto from 'crypto';
-import { db } from '@/app/lib/db';
-
-const SECRET_KEY = process.env.ENCRYPTION_SECRET || 'a_permanent_secure_64_character_secret_key_here';
+import { NextResponse } from "next/server";
+import { db } from "@/app/lib/db";
+import { accounts, sessionFor } from "@/app/lib/accounts";
+import { contactFilter, parseContact } from "@/app/lib/contact";
+import { fail } from "@/app/lib/http";
+import { checkPassword } from "@/app/lib/password";
+import { attachPending, attachSession } from "@/app/lib/session";
+import { deliverTwoFactorCode, issueCode } from "@/app/lib/twoFactor";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { identifier, password } = body;
-
-    if (!identifier || !password) {
-      return NextResponse.json({ error: "Credentials are required." }, { status: 400 });
+    const { identifier, password } = (await request.json().catch(() => null)) ?? {};
+    if (typeof identifier !== "string" || typeof password !== "string" || !identifier.trim() || !password) {
+      return fail("Credentials are required.", 400);
     }
 
-    const cleanIdentifier = identifier.trim();
+    // Customers sign in with the email or phone number they registered with.
+    const contact = parseContact(identifier);
+    const customer = contact
+      ? await db.customer.findFirst({ where: contactFilter(contact) })
+      : null;
 
-    // Find customer by registration email or phone
-    const customer = await db.customer.findFirst({
-      where: {
-        OR: [
-          { email: cleanIdentifier.toLowerCase() },
-          { phoneNumber: cleanIdentifier }
-        ]
-      }
-    });
+    const passwordOk = await checkPassword(customer?.passwordHash, password);
+    if (!customer || !passwordOk) return fail("Invalid credentials.", 401);
 
-    if (!customer || !(await bcrypt.compare(password, customer.passwordHash))) {
-      return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
-    }
+    // 2FA enrolled: send a code and let the client continue to /2FA/verification.
+    if (customer.twoFactorStatus === "ACTIVE") {
+      const { code, fields } = issueCode();
+      await accounts.customer.update(customer.username, fields);
 
-    // 🌟 INTERCEPT FLOW IF 2FA IS ENROLLED
-    if (customer.twoFactorStatus === 'ACTIVE') {
-      const pinCode = crypto.randomInt(100000, 999999).toString();
-      const expiresAt = new Date(Date.now() + 1000 * 60 * 10); // 10 minutes
-
-      await db.customer.update({
-        where: { id: customer.id },
-        data: { twoFactorCode: pinCode, twoFactorExpiresAt: expiresAt }
+      const deliveryMethods = await deliverTwoFactorCode({
+        code,
+        email: customer.twoFactorEmail || customer.email,
+        phone: customer.twoFactorPhone || customer.phoneNumber,
       });
 
-      // Prioritize secondary 2FA contact records, fallback to registration strings
-      const targetEmail = customer.twoFactorEmail || customer.email;
-      const targetPhone = customer.twoFactorPhone || customer.phoneNumber;
-
-      console.log(`[DEVELOPMENT] Customer 2FA Pin: ${pinCode} sent to Email: ${targetEmail} / SMS: ${targetPhone}`);
-
-      return NextResponse.json({
+      const response = NextResponse.json({
         message: "2FA verification required.",
         requires2FA: true,
-        userId: customer.id,
+        userId: customer.username,
+        username: customer.username,
         accountType: "customer",
-        deliveryMethods: { email: !!targetEmail, sms: !!targetPhone }
-      }, { status: 200 });
+        deliveryMethods,
+      });
+      return attachPending(response, "customer", customer.username, "login");
     }
 
-    // 🌟 STANDARD LOGIN (If 2FA is SKIPPED or PENDING)
-    const sessionPayload = JSON.stringify({
-      id: customer.id,
-      email: customer.email,
-      username: customer.username,
-      type: "customer_account",
-      expiresAt: Date.now() + 1000 * 60 * 60 * 24 * 7 // 7 days
-    });
-
-    const base64Payload = Buffer.from(sessionPayload).toString('base64url');
-    const signature = crypto.createHmac('sha256', SECRET_KEY).update(base64Payload).digest('base64url');
-    const secureToken = `${base64Payload}.${signature}`;
-
+    // 2FA skipped or still pending: normal login.
     const response = NextResponse.json({
       message: "Login successful",
       requires2FA: false,
-      customer: { id: customer.id, username: customer.username }
-    }, { status: 200 });
-
-    response.cookies.set({
-      name: "customer_session",
-      value: secureToken,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      maxAge: 60 * 60 * 24 * 7,
-      path: "/",
+      customer: { id: customer.username, username: customer.username },
     });
-
-    return response;
-
+    return attachSession(response, sessionFor("customer", customer));
   } catch (error) {
     console.error("Customer Login Error:", error);
-    return NextResponse.json({ error: "An unexpected error occurred." }, { status: 500 });
+    return fail("An unexpected error occurred.", 500);
   }
 }
-
-
-

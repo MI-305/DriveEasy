@@ -7,10 +7,12 @@ const SECRET_KEY = process.env.ENCRYPTION_SECRET || 'a_permanent_secure_64_chara
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { userId, accountType, code } = body;
+    const { userId, username, accountType, code } = body;
+
+    const trackingIdentifier = accountType === 'customer' ? (username || userId) : userId;
 
     // 1. Validate inputs
-    if (!userId || !accountType || !code) {
+    if (!trackingIdentifier || !accountType || !code) {
       return NextResponse.json(
         { error: "Missing required fields: userId, accountType, and code are required." },
         { status: 400 }
@@ -24,9 +26,9 @@ export async function POST(request: Request) {
     // 2. Fetch the user profile from the database
     let user;
     if (accountType === 'customer') {
-      user = await db.customer.findUnique({ where: { id: userId } });
+      user = await db.customer.findUnique({ where: { username: trackingIdentifier } });
     } else {
-      user = await db.staff.findUnique({ where: { id: userId } });
+      user = await db.staff.findUnique({ where: { id: trackingIdentifier } });
     }
 
     if (!user) {
@@ -50,14 +52,14 @@ export async function POST(request: Request) {
     };
 
     if (accountType === 'customer') {
-      await db.customer.update({ where: { id: userId }, data: secureResetFields });
+      await db.customer.update({ where: { username: trackingIdentifier }, data: secureResetFields });
     } else {
-      await db.staff.update({ where: { id: userId }, data: secureResetFields });
+      await db.staff.update({ where: { id: trackingIdentifier }, data: secureResetFields });
     }
 
     // 5. Build final secure login token session payload
     const sessionPayload: any = {
-      id: user.id,
+      id: accountType === 'customer' ? user.username : (user as any).id,
       username: user.username,
       email: user.email,
       type: accountType === 'customer' ? 'customer_account' : 'staff_account',
@@ -80,8 +82,9 @@ export async function POST(request: Request) {
     // 6. Return response and plant final authentication cookie
     const response = NextResponse.json({
       message: "Two-factor authentication successful. Access granted.",
-      user: { id: user.id, username: user.username, accountType }
+      user: { id: accountType === 'customer' ? user.username : (user as any).id, username: user.username, accountType }
     }, { status: 200 });
+
 
     response.cookies.set({
       name: isStaff ? "staff_session" : "customer_session",

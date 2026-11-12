@@ -1,84 +1,93 @@
-import { NextResponse } from 'next/server';
-import crypto from 'crypto';
-import { db } from '@/app/lib/db';
+import { NextResponse, type NextRequest } from "next/server";
+import { accounts, sessionFor } from "@/app/lib/accounts";
+import { readChannel } from "@/app/lib/contact";
+import { fail } from "@/app/lib/http";
+import {
+  attachPending,
+  attachSession,
+  clearPending,
+  readPending,
+  readSession,
+  type AccountType,
+} from "@/app/lib/session";
+import { deliverTwoFactorCode, issueCode } from "@/app/lib/twoFactor";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { userId, accountType, action, email, phoneNumber } = body; 
+    const body = (await request.json().catch(() => null)) ?? {};
+    const { action } = body;
+    if (action !== "skip" && action !== "initialize") return fail("Invalid action type.", 400);
 
-    if (!userId || !accountType || !action) {
-      return NextResponse.json({ error: "Missing required tracking parameters." }, { status: 400 });
+    // Who is asking comes from signed cookies, never from the request body:
+    // either someone who just registered, or someone already signed in.
+    const pending = readPending(request);
+    const session = readSession(request);
+
+    let actor: { accountType: AccountType; key: string } | null = null;
+    let enrolling = false;
+    if (pending?.purpose === "enroll") {
+      actor = { accountType: pending.accountType, key: pending.key };
+      enrolling = true;
+    } else if (session) {
+      actor = { accountType: session.accountType, key: session.id };
+    }
+    if (!actor) return fail("Please log in again to manage two-factor authentication.", 401);
+
+    const { accountType, key } = actor;
+    const account = accounts[accountType];
+    const user = await account.find(key);
+    if (!user) return fail("Target user account not found.", 404);
+
+    // Turning 2FA off, or re-enrolling during sign-up, is not allowed once it's active.
+    if (user.twoFactorStatus === "ACTIVE" && (enrolling || action === "skip")) {
+      return fail("Two-factor authentication is already enabled.", 409);
     }
 
-    // Handle 2FA Opt-out/Skip Request
-    if (action === 'skip') {
-      const updateData = { twoFactorStatus: 'SKIPPED' };
-      if (accountType === 'customer') {
-        await db.customer.update({ where: { id: userId }, data: updateData });
-      } else {
-        await db.staff.update({ where: { id: userId }, data: updateData });
-      }
-      return NextResponse.json({ message: "2FA enrollment skipped successfully.", status: 'SKIPPED' });
+    // ---- Skip ----
+    if (action === "skip") {
+      await account.update(key, { twoFactorStatus: "SKIPPED" });
+      const response = NextResponse.json({
+        message: "2FA enrollment skipped successfully.",
+        status: "SKIPPED",
+      });
+
+      if (!enrolling) return response;
+      // Skipping completes sign-up, so sign the new account in.
+      attachSession(response, sessionFor(accountType, user));
+      return clearPending(response);
     }
 
-    // Handle 2FA Verification Dispatch Request
-    if (action === 'initialize') {
-      let userProfile;
-      if (accountType === 'customer') {
-        userProfile = await db.customer.findUnique({ where: { id: userId } });
-      } else {
-        userProfile = await db.staff.findUnique({ where: { id: userId } });
-      }
+    // ---- Initialize: save contact details and send a code ----
+    const email = readChannel(body.email, "email");
+    if (!email.ok) return fail(email.error, 400);
+    const phone = readChannel(body.phoneNumber, "phone");
+    if (!phone.ok) return fail(phone.error, 400);
 
-      if (!userProfile) {
-        return NextResponse.json({ error: "Target user account not found." }, { status: 404 });
-      }
-
-      // Logic parsing order: 
-      // 1. Text payload data if explicitly typed on form
-      // 2. Existing permanent secondary fields if configured previously
-      // 3. Original baseline registration inputs as a safety net
-      const finalEmail = email !== undefined ? (email ? email.trim().toLowerCase() : null) : (userProfile.twoFactorEmail || userProfile.email);
-      const finalPhone = phoneNumber !== undefined ? (phoneNumber ? phoneNumber.trim() : null) : (userProfile.twoFactorPhone || userProfile.phoneNumber);
-
-      if (!finalEmail && !finalPhone) {
-        return NextResponse.json({ error: "At least one communication route is required." }, { status: 400 });
-      }
-
-      const pinCode = crypto.randomInt(100000, 999999).toString();
-      const expiresAt = new Date(Date.now() + 1000 * 60 * 10); // 10 minutes
-
-      const updatePayload = {
-        twoFactorCode: pinCode,
-        twoFactorExpiresAt: expiresAt,
-        twoFactorEmail: email !== undefined ? (email ? email.trim().toLowerCase() : null) : userProfile.twoFactorEmail,
-        twoFactorPhone: phoneNumber !== undefined ? (phoneNumber ? phoneNumber.trim() : null) : userProfile.twoFactorPhone
-      };
-
-      if (accountType === 'customer') {
-        await db.customer.update({ where: { id: userId }, data: updatePayload });
-      } else {
-        await db.staff.update({ where: { id: userId }, data: updatePayload });
-      }
-
-      const channelsSent: string[] = [];
-      if (finalEmail) channelsSent.push(`Email (${finalEmail})`);
-      if (finalPhone) channelsSent.push(`SMS (${finalPhone})`);
-
-      console.log(`[DEVELOPMENT] Setup Code: ${pinCode} | Sent to channels: ${channelsSent.join(' & ')}`);
-
-      return NextResponse.json({
-        message: "2FA code generated successfully.",
-        status: 'PENDING',
-        deliveryTargets: { email: finalEmail, phone: finalPhone }
-      }, { status: 200 });
+    // Typed values win (even when cleared); otherwise use what's saved, then the sign-up details.
+    const finalEmail = email.value !== undefined ? email.value : user.twoFactorEmail || user.email;
+    const finalPhone = phone.value !== undefined ? phone.value : user.twoFactorPhone || user.phoneNumber;
+    if (!finalEmail && !finalPhone) {
+      return fail("At least one communication route is required.", 400);
     }
 
-    return NextResponse.json({ error: "Invalid action type." }, { status: 400 });
+    const { code, fields } = issueCode();
+    await account.update(key, {
+      ...fields,
+      ...(email.value !== undefined ? { twoFactorEmail: email.value } : {}),
+      ...(phone.value !== undefined ? { twoFactorPhone: phone.value } : {}),
+    });
 
+    await deliverTwoFactorCode({ code, email: finalEmail, phone: finalPhone });
+
+    const response = NextResponse.json({
+      message: "2FA code generated successfully.",
+      status: "PENDING",
+      deliveryTargets: { email: finalEmail, phone: finalPhone },
+    });
+    // Lets the next step (/api/auth-2fa/verify) know who is verifying.
+    return attachPending(response, accountType, key, "enroll");
   } catch (error) {
     console.error("2FA Setup Error:", error);
-    return NextResponse.json({ error: "An unexpected error occurred." }, { status: 500 });
+    return fail("An unexpected error occurred.", 500);
   }
 }

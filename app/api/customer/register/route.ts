@@ -1,90 +1,56 @@
-import { NextResponse } from 'next/server';
-import bcrypt from 'bcrypt';
-import { db } from '@/app/lib/db';
+import { NextResponse } from "next/server";
+import { db } from "@/app/lib/db";
+import { readContact } from "@/app/lib/contact";
+import { fail } from "@/app/lib/http";
+import { hashPassword, validatePassword } from "@/app/lib/password";
+import { conflictFilter, conflictMessage, isUniqueViolation } from "@/app/lib/registration";
+import { attachPending } from "@/app/lib/session";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { username, email, phoneNumber, password } = body;
+    const body = (await request.json().catch(() => null)) ?? {};
+    const username = typeof body.username === "string" ? body.username.trim() : "";
+    const password = typeof body.password === "string" ? body.password : "";
 
-    // 1. Validate required fields (username and password are required based on your schema)
-    if (!username || !password) {
-      return NextResponse.json(
-        { error: "Username and password are required." },
-        { status: 400 }
-      );
-    }
+    if (!username || !password) return fail("Username and password are required.", 400);
 
-    // Ensure they provided at least an email OR a phone number
+    const passwordError = validatePassword(password);
+    if (passwordError) return fail(passwordError, 400);
+
+    const contact = readContact(body);
+    if (!contact.ok) return fail(contact.error, 400);
+
+    const { email, phoneNumber } = contact;
     if (!email && !phoneNumber) {
-      return NextResponse.json(
-        { error: "Please provide either an email address or a phone number." },
-        { status: 400 }
-      );
+      return fail("Please provide either an email address or a phone number.", 400);
     }
 
-    const cleanUsername = username.trim();
-    const cleanEmail = email ? email.trim().toLowerCase() : null;
-    const cleanPhone = phoneNumber ? phoneNumber.trim() : null;
+    const wanted = { username, email, phoneNumber };
+    const existing = await db.customer.findFirst({ where: { OR: conflictFilter(wanted) } });
+    if (existing) return fail(conflictMessage(existing, wanted), 409);
 
-    // 2. Check if username, email, or phone already exists to prevent duplicate errors
-    const existingCustomer = await db.customer.findFirst({
-      where: {
-        OR: [
-          { username: cleanUsername },
-          ...(cleanEmail ? [{ email: cleanEmail }] : []),
-          ...(cleanPhone ? [{ phoneNumber: cleanPhone }] : []),
-        ],
-      },
+    // twoFactorStatus defaults to "PENDING" via the schema.
+    const customer = await db.customer.create({
+      data: { ...wanted, passwordHash: await hashPassword(password) },
     });
 
-    if (existingCustomer) {
-      if (existingCustomer.username === cleanUsername) {
-        return NextResponse.json({ error: "Username is already taken." }, { status: 409 });
-      }
-      if (cleanEmail && existingCustomer.email === cleanEmail) {
-        return NextResponse.json({ error: "Email is already registered." }, { status: 409 });
-      }
-      if (cleanPhone && existingCustomer.phoneNumber === cleanPhone) {
-        return NextResponse.json({ error: "Phone number is already registered." }, { status: 409 });
-      }
-    }
-
-    // 3. Hash the plain-text password using bcrypt before saving
-    // 10 rounds balances strong security with server speed
-    const saltRounds = 10;
-    const passwordHash = await bcrypt.hash(password, saltRounds);
-
-    // 4. Create the new customer in your database
-    const newCustomer = await db.customer.create({
-      data: {
-        username: cleanUsername,
-        email: cleanEmail,
-        phoneNumber: cleanPhone,
-        passwordHash: passwordHash,
-        // twoFactorStatus defaults to "PENDING" automatically via your schema setup
-      },
-    });
-
-    // 5. Return success response (never expose the passwordHash in the response)
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         message: "Customer registered successfully!",
         customer: {
-          id: newCustomer.id,
-          username: newCustomer.username,
-          email: newCustomer.email,
-          phoneNumber: newCustomer.phoneNumber,
+          id: customer.username,
+          username: customer.username,
+          email: customer.email,
+          phoneNumber: customer.phoneNumber,
         },
       },
       { status: 201 }
     );
-
+    // Lets the 2FA setup/skip steps know who just registered.
+    return attachPending(response, "customer", customer.username, "enroll");
   } catch (error) {
+    if (isUniqueViolation(error)) return fail("An account with these details already exists.", 409);
     console.error("Registration API Error:", error);
-    return NextResponse.json(
-      { error: "An unexpected error occurred during registration." },
-      { status: 500 }
-    );
+    return fail("An unexpected error occurred during registration.", 500);
   }
 }
