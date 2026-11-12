@@ -1,117 +1,105 @@
 "use client";
 
-import {useState, Suspense} from "react";
-import {useSearchParams, useRouter} from "next/navigation";
-import Link from "next/link";
+import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { TwoFactorShell } from "@/components/auth/TwoFactorShell";
+import { buttonStyles, errorStyles } from "@/components/auth/styles";
+import { useTwoFactorParams } from "@/hooks/useTwoFactorParams";
+import { postJson } from "@/app/lib/api";
+import { twoFactorIdentity, twoFactorUrl } from "@/app/lib/auth";
 
-function TWOFAPortalContent() {
-  const[verificationData, setVerificationData] = useState({
-    email: "",
-    phoneNumber: ""
-  });
+const inputStyles =
+  "px-4 py-3 rounded-lg bg-black/40 border border-slate-600 text-black placeholder-white/30 text-xl focus:outline-none focus:border-indigo-500 transition-colors";
 
+export default function TwoFactorSetupPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const role = searchParams.get("role");
-  const [errorMsg, setErrorMsg] = useState("");
+  const { identifier, accountType } = useTwoFactorParams();
 
-  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
+  const [contact, setContact] = useState({ email: "", phoneNumber: "" });
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setContact((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!verificationData.email.trim() && !verificationData.phoneNumber.trim()) {
-      setErrorMsg("Please provide either an email address and/or a phone number to continue.")
+
+    const email = contact.email.trim();
+    const phoneNumber = contact.phoneNumber.trim();
+
+    if (!email && !phoneNumber) {
+      return setError("Please provide either an email address and/or a phone number to continue.");
+    }
+    if (!identifier) {
+      return setError("Missing required tracking parameters from login context.");
+    }
+
+    setError("");
+    setLoading(true);
+    const { ok, error } = await postJson("/api/auth-2fa/setup", {
+      ...twoFactorIdentity(identifier, accountType),
+      action: "initialize",
+      email: email || null,
+      phoneNumber: phoneNumber || null,
+    });
+
+    if (!ok) {
+      setError(error ?? "Failed to initialize 2FA routing settings.");
+      setLoading(false);
       return;
     }
-    setErrorMsg("");
-    console.log("Submitted Verification Data:", verificationData)
-    router.push(`/2FA/verification?role=${role}`);
-  }
+    router.push(twoFactorUrl("/2FA/verification", identifier, accountType));
+  };
 
   return (
-    <div className="h-screen w-full flex flex-col items-center pt-10 pb-4 bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-900">
-        <div className="w-full max-w-5xl flex-1 h-full bg-white border-3 border-black rounded-xl flex flex-col gap-6">
+    <TwoFactorShell>
+      <form onSubmit={handleSubmit} className="w-full flex flex-col items-center gap-4">
+        <p className="max-w-xl text-lg font-medium text-gray-700 leading-relaxed">
+          Enter email and/or phone number for 2FA verification. A verification code will be sent to
+          the provided email and/or phone number. Please enter the code in the next step to complete
+          the 2FA setup process.
+        </p>
 
-            <h1 className="w-full flex text-5xl pt-15 px-8 py-5 font-extrabold leading-10 tracking-tight text-black bg-slate-600 backdrop-blur-md border-b border-black rounded-xl shadow-xl">
-                DRIVEASY
-            </h1>
-        
-            <form 
-            onSubmit={handleSubmit}
-            className="w-full flex flex-col items-center justify-center pt-25 text-center gap-4">
+        {error && (
+          <p role="alert" className={errorStyles}>
+            {error}
+          </p>
+        )}
 
-                <h2 className="text-4xl font-semibold tracking-tight text-black mb-4">
-                    Two-Factor<br />Authentication
-                </h2>
+        <div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-6 items-center w-full max-w-md text-3xl text-black font-semibold mb-8">
+          <label htmlFor="email">Email:</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            value={contact.email}
+            onChange={handleChange}
+            className={inputStyles}
+          />
 
-                <p className="max-w-xl text-lg font-medium text-gray-700 leading-relaxed">
-                    Enter email and/or phone number for 2FA verification. A verification code 
-                    will be sent to the provided email and/or phone number. Please enter the code 
-                    in the next step to complete the 2FA setup process.
-                </p>
-
-                {errorMsg && (
-                  <p className="text-red-600 font-semibold mb-4 text-sm bg-red-50 px-4 py-2 rounded-lg border border-red-200">
-                    {errorMsg}
-                  </p>
-                )}
-
-                <div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-6 items-center w-full max-w-md text-3xl text-black font-semibold mb-8">
-                  <label htmlFor="email">Email:</label>
-                  <input
-                    type="email"
-                    id="email"
-                    name="email"
-                    value={verificationData.email}
-                    onChange={(e) => setVerificationData((prev) => ({
-                      ...prev,
-                      email: e.target.value
-                    }))}
-                    className="px-4 py-3 rounded-lg bg-black/40 border border-slate-600 text-black placeholder-white/30 text-xl focus:outline-none focus:border-indigo-500 transition-colors"
-                  />
-
-                  <label htmlFor="phoneNumber">Phone Number:</label>
-                  <input
-                    type="tel"
-                    id="phoneNumber"
-                    name="phoneNumber"
-                    value={verificationData.phoneNumber}
-                    onChange={(e) => setVerificationData((prev) => ({
-                      ...prev,
-                      phoneNumber: e.target.value
-                    }))}
-                    className="px-4 py-3 rounded-lg bg-black/40 border border-slate-600 text-black placeholder-white/30 text-xl focus:outline-none focus:border-indigo-500 transition-colors"
-                  />
-                </div>
-
-                <div className="w-full flex flex-row gap-4 justify-center mt-8">
-                    <button
-                        type="button"
-                        onClick={() => router.back()}
-                        className="px-6 py-3 bg-slate-600 text-white font-semibold rounded-lg hover:bg-slate-400 focus:outline focus:outline-2 focus:outline-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
-                        >
-                        BACK
-                    </button>
-
-                    <button
-                    type="submit"
-                    className="px-6 py-3 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-400 focus:outline focus:outline-2 focus:outline-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
-                    >
-                    NEXT STEP
-                    </button>
-                </div>
-
-                
-
-            </form>
-
+          <label htmlFor="phoneNumber">Phone Number:</label>
+          <input
+            id="phoneNumber"
+            name="phoneNumber"
+            type="tel"
+            value={contact.phoneNumber}
+            onChange={handleChange}
+            className={inputStyles}
+          />
         </div>
-    </div>
-  );
-}
 
-export default function TWOFAPortal() {
-  return(
-    <Suspense fallback={<div className="h-screen w-full bg-slate-900 text-white flex items-center justify-center">Loading portal security...</div>}>
-      <TWOFAPortalContent />
-    </Suspense>
-  )
+        <div className="w-full flex flex-row gap-4 justify-center mt-8">
+          <button type="button" onClick={() => router.back()} className={buttonStyles.secondary}>
+            BACK
+          </button>
+          <button type="submit" disabled={loading} className={buttonStyles.primary}>
+            NEXT STEP
+          </button>
+        </div>
+      </form>
+    </TwoFactorShell>
+  );
 }

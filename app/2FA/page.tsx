@@ -1,92 +1,69 @@
 "use client";
 
-import {Suspense} from "react";
-import {useSearchParams, useRouter} from "next/navigation";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { TwoFactorShell } from "@/components/auth/TwoFactorShell";
+import { buttonStyles, errorStyles } from "@/components/auth/styles";
+import { useTwoFactorParams } from "@/hooks/useTwoFactorParams";
+import { postJson } from "@/app/lib/api";
+import { DASHBOARD, twoFactorIdentity, twoFactorUrl } from "@/app/lib/auth";
 
-function TWOFAPortalContent() {
-
+export default function TwoFactorChoicePage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const role = searchParams.get("role");
+  const { identifier, accountType } = useTwoFactorParams();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSetup = () => {
+    if (!identifier) return setError("Missing account details. Please log in again.");
+    router.push(twoFactorUrl("/2FA/setup", identifier, accountType));
+  };
 
-    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    const actionValue = submitter?.value;
+  const handleSkip = async () => {
+    if (!identifier) return setError("Missing account details. Please log in again.");
 
-    if (actionValue === "yes") {
-        router.push(`/2FA/setup?role=${role}`);
-    } else {
-        if (role == "staff") {
-            router.push("/staff/dashboard");
-        } else {
-            router.push("/customer/dashboard");
-        }
+    setError("");
+    setLoading(true);
+    const { ok, error } = await postJson("/api/auth-2fa/setup", {
+      ...twoFactorIdentity(identifier, accountType),
+      action: "skip",
+    });
+
+    if (!ok) {
+      setError(error ?? "Failed to update 2FA choice.");
+      setLoading(false);
+      return;
     }
-    
-  }
+    router.push(DASHBOARD[accountType]);
+  };
 
   return (
-    <div className="h-screen w-full flex flex-col items-center pt-10 pb-4 bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-900">
-        <div className="w-full max-w-5xl flex-1 h-full bg-white border-3 border-black rounded-xl flex flex-col gap-6">
+    <TwoFactorShell>
+      <p className="max-w-xl text-lg font-medium text-gray-700 leading-relaxed">
+        Would you like to setup Two-Factor Authentication (2FA) for your account? 2FA adds an extra
+        layer of security to your account by requiring a second form of verification in addition to
+        your password. This can help protect your account from unauthorized access, even if your
+        password is compromised.
+      </p>
 
-            <h1 className="w-full flex text-5xl pt-15 px-8 py-5 font-extrabold leading-10 tracking-tight text-black bg-slate-600 backdrop-blur-md border-b border-black rounded-xl shadow-xl">
-                DRIVEASY
-            </h1>
-        
-            <div className="w-full flex flex-col items-center justify-center pt-25 text-center gap-4">
+      {error && (
+        <p role="alert" className={errorStyles}>
+          {error}
+        </p>
+      )}
 
-                <h2 className="text-4xl font-semibold tracking-tight text-black mb-4">
-                    Two-Factor<br />Authentication
-                </h2>
+      <div className="w-full flex flex-row gap-4 justify-center mt-8">
+        <button type="button" onClick={handleSkip} disabled={loading} className={buttonStyles.secondary}>
+          SKIP
+        </button>
+        <button type="button" onClick={handleSetup} disabled={loading} className={buttonStyles.primary}>
+          YES
+        </button>
+      </div>
 
-                <p className="max-w-xl text-lg font-medium text-gray-700 leading-relaxed">
-                    Would you like to setup Two-Factor Authentication (2FA) for your account? 
-                    2FA adds an extra layer of security to your account by requiring a second 
-                    form of verification in addition to your password. This can help protect your
-                    account from unauthorized access, even if your password is compromised.
-                </p>
-
-                <form 
-                onSubmit={handleSubmit}
-                className="w-full flex flex-row gap-4 justify-center mt-8">
-                    <button
-                        type="submit"
-                        value="skip"
-                        className="px-6 py-3 bg-slate-600 text-white font-semibold rounded-lg hover:bg-slate-400 focus:outline focus:outline-2 focus:outline-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
-                        >
-                        SKIP
-                    </button>
-
-                    <button
-                    type="submit"
-                    value="yes"
-                    className="px-6 py-3 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-400 focus:outline focus:outline-2 focus:outline-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
-                    >
-                    YES
-                    </button>
-                </form>
-
-                <button
-                    type="button"
-                    onClick={() => router.back()}
-                    className="px-6 py-3 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-400 focus:outline focus:outline-2 focus:outline-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
-                    >
-                    BACK
-                </button>
-
-            </div>
-
-        </div>
-    </div>
+      <button type="button" onClick={() => router.back()} className={buttonStyles.danger}>
+        BACK
+      </button>
+    </TwoFactorShell>
   );
-}
-
-export default function TWOFAPortal() {
-  return(
-    <Suspense fallback={<div className="h-screen w-full bg-slate-900 text-white flex items-center justify-center">Loading portal security...</div>}>
-      <TWOFAPortalContent />
-    </Suspense>
-  )
 }
