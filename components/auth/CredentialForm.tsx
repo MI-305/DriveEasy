@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import { buttonStyles, errorStyles, inputStyles } from "./styles";
+import { buttonStyles, errorStyles, inputStyles } from "../layouts/styles";
 
 export type FieldConfig<K extends string> = {
   name: K;

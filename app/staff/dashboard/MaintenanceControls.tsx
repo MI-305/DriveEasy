@@ -1,5 +1,5 @@
 import { clearMaintenanceAction, flagMaintenanceAction } from "../maintenance/actions";
-import { MAINTENANCE_LEVELS, MAINTENANCE_REASONS, type CarWithMaintenance } from "@/lib/maintenance";
+import { MAINTENANCE_LEVELS, MAINTENANCE_REASONS, type CarWithMaintenance } from "@/app/lib/maintenance";
 
 const selectClass = "px-3 py-2 rounded-lg bg-black/40 border border-white/20 text-white text-base focus:outline-none focus:border-indigo-500";
 

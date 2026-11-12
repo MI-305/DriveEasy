@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CodeInput, CODE_LENGTH } from "@/components/auth/CodeInput";
 import { TwoFactorShell } from "@/components/auth/TwoFactorShell";
-import { buttonStyles, errorStyles } from "@/components/auth/styles";
+import { buttonStyles, errorStyles } from "@/components/layouts/styles";
 import { useTwoFactorParams } from "@/hooks/useTwoFactorParams";
 import { postJson } from "@/app/lib/api";
 import { DASHBOARD, twoFactorIdentity } from "@/app/lib/auth";

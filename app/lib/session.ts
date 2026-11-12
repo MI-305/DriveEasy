@@ -1,4 +1,6 @@
 import crypto from "crypto";
+import { cookies } from "next/headers";
+import { connection } from "next/server";
 import type { NextRequest, NextResponse } from "next/server";
 
 export type AccountType = "customer" | "staff";
@@ -110,6 +112,17 @@ export function readSession(request: NextRequest) {
     if (payload?.type === `${accountType}_account`) return { ...payload, accountType };
   }
   return null;
+}
+
+/**
+ * For server components and server actions: the signed-in account of this type, or null.
+ * The expiry check uses the current time, so `connection()` tells Next.js 16 this runs per request.
+ */
+export async function readSessionCookie(accountType: AccountType) {
+  await connection();
+  const token = (await cookies()).get(`${accountType}_session`)?.value;
+  const payload = token ? verifySession(token) : null;
+  return payload?.type === `${accountType}_account` ? payload : null;
 }
 
 export function attachSession<T extends NextResponse>(

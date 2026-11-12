@@ -1,9 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { connection } from "next/server";
-import { readCars } from "@/lib/cars";
-import { maintenanceAlerts } from "@/lib/maintenance";
-import MaintenanceControls from "../cars/MaintenanceControls";
+import { maintenanceAlerts } from "@/app/lib/maintenance";
+import { requireStaff } from "@/app/lib/staffAuth";
+import MaintenanceControls from "../dashboard/MaintenanceControls";
 
 // UI-4.2: Staff maintenance alerts page (/staff/maintenance)
 export default function MaintenancePage() {
@@ -12,7 +11,7 @@ export default function MaintenancePage() {
       <main className="w-full max-w-5xl flex flex-col gap-8">
         <div className="flex items-center justify-between">
           <h1 className="text-5xl font-extrabold tracking-tight text-white">Maintenance Alerts</h1>
-          <Link href="/staff/cars" className="px-6 py-3 bg-white/5 text-white font-semibold rounded-lg hover:bg-emerald-400">
+          <Link href="/staff/dashboard" className="px-6 py-3 bg-white/5 text-white font-semibold rounded-lg hover:bg-emerald-400">
             BACK
           </Link>
         </div>
@@ -26,8 +25,8 @@ export default function MaintenancePage() {
 }
 
 async function AlertList() {
-  await connection(); 
-  const alerts = maintenanceAlerts(await readCars());
+  await requireStaff(); // staff only; reading the cookie also makes this load fresh on every visit
+  const alerts = await maintenanceAlerts();
   const immediateCount = alerts.filter((car) => car.maintenance!.level === "Immediate").length;
 
   if (alerts.length === 0) {
@@ -54,6 +53,7 @@ async function AlertList() {
                   {car.maintenance!.level}
                 </span>
               </div>
+              <p className="text-white/80">Pickup location: {car.pickupLocation}</p>
               <p className="text-white/80">Flagged on {new Date(car.maintenance!.flaggedAt).toLocaleString("en-CA")}</p>
               <MaintenanceControls car={car} />
             </li>
