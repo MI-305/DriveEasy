@@ -47,3 +47,29 @@ export async function sendVerificationCode(to: string, code: string, minutesVali
     `,
   });
 }
+
+/** UA-2.3: Emails the code that confirms a booking. Throws if the email could not be sent. */
+export async function sendBookingCode(to: string, code: string, summary: string, minutesValid = 10) {
+  if (process.env.NODE_ENV !== "production") {
+    console.log(`[Booking] Code for ${to}: ${code}`);
+  }
+
+  await getTransporter().sendMail({
+    from: `"DriveEasy" <${process.env.GMAIL_USER}>`,
+    to,
+    subject: `Confirm your DriveEasy booking: ${code}`,
+    text:
+      `Your DriveEasy booking code is ${code}.\n\n${summary}\n\n` +
+      `Enter the code within ${minutesValid} minutes to confirm the booking. If you didn't book a car, you can ignore this email.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: auto; padding: 24px;">
+        <h2 style="margin: 0 0 16px;">Confirm your DriveEasy booking</h2>
+        <p>${summary}</p>
+        <p>Enter this code to confirm it:</p>
+        <p style="font-size: 32px; font-weight: bold; letter-spacing: 8px; margin: 16px 0;">${code}</p>
+        <p style="color: #555;">It expires in ${minutesValid} minutes.</p>
+        <p style="color: #888; font-size: 13px;">If you didn't book a car, you can ignore this email.</p>
+      </div>
+    `,
+  });
+}

@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { readAvailableCar } from "@/app/lib/cars";
 import { SEARCH_PATH, carTitle, formatRate, readFilters } from "@/app/lib/catalog";
 import { requireCustomer } from "@/app/lib/customerAuth";
+import { todayInToronto } from "@/app/lib/booking-rules";
 import { buttonStyles } from "@/components/layouts/styles";
+import BookingForm from "./BookingForm";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -52,13 +54,14 @@ async function CarContent({ params, searchParams }: Props) {
       {car.description && <p className="text-lg leading-relaxed">{car.description}</p>}
 
       <p className="text-white/70">Pick-up location: {car.pickupLocation}</p>
-      <p className="text-white/70">
-        {trip.pickup ? `Pick-up date ${trip.pickup}` : "Pick-up date not chosen"} · Drop-off:{" "}
-        {trip.dropoffLocation || "same location"}
-      </p>
-
-      {/* TODO: replace with the booking form once a Booking model exists. */}
-      <p className="bg-black/30 rounded-lg p-4 text-center font-semibold">Booking is coming soon.</p>
+      {/* UA-2.2: the booking form (starts with the dates and drop-off chosen in the search). */}
+      <BookingForm
+        carId={car.id}
+        dailyRate={car.dailyRate}
+        pickupLocation={car.pickupLocation}
+        today={todayInToronto()}
+        initial={{ pickupDate: trip.pickup, dropoffLocation: trip.dropoffLocation }}
+      />
 
       <div className="flex justify-center">
         <Link href={SEARCH_PATH} className={buttonStyles.back}>
