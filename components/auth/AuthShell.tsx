@@ -19,7 +19,7 @@ type Props = {
 /** Gradient page + Login/Register tabs shared by all four credential pages. */
 export function AuthShell({ accountType, active, children }: Props) {
   return (
-    <div className="h-screen w-full flex flex-col items-center pt-10 pb-4 bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-900">
+    <div className="min-h-screen w-full flex flex-col items-center pt-10 pb-10 px-4 bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-900">
       <nav className="w-full max-w-3xl flex flex-row flex-shrink-0">
         {TABS.map(({ key, label }) => (
           <Link
