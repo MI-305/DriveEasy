@@ -68,7 +68,7 @@ async function BookingContent({ params }: Props) {
         <Link href={SEARCH_PATH} className={buttonStyles.back}>
           BACK TO SEARCH
         </Link>
-        <Link href="/customer/dashboard/rentals" className={buttonStyles.secondary}>
+        <Link href="/customer/rental-history" className={buttonStyles.secondary}>
           RENTAL HISTORY
         </Link>
       </div>

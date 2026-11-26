@@ -59,7 +59,7 @@ async function DashboardContent({ searchParams }: { searchParams: SearchParams }
         <div className="mx-auto w-full max-w-5xl flex flex-col gap-6">
           <div className="flex flex-row items-center justify-between gap-4">
             <h1 className="text-4xl font-extrabold tracking-tight">Search Available Cars</h1>
-            <Link href="/customer/dashboard/rentals" className={buttonStyles.back}>
+            <Link href="/customer/rental-history" className={buttonStyles.back}>
               RENTAL HISTORY
             </Link>
           </div>

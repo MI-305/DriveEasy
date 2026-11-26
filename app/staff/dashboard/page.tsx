@@ -24,8 +24,8 @@ export default function StaffCarsPage() {
               <Link href="/staff/maintenance" className="px-6 py-3 bg-amber-600 text-white font-semibold rounded-lg hover:bg-amber-500">
                 MAINTENANCE ALERTS
               </Link>
-              <Link href="/staff/dashboard" className="px-6 py-3 bg-white/5 text-white font-semibold rounded-lg hover:bg-emerald-400">
-                BACK
+              <Link href="/staff/rental-activity" className="px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-500">
+                RENTAL ACTIVITY
               </Link>
             </div>
           </div>
