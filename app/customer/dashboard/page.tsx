@@ -28,6 +28,7 @@ async function DashboardContent({ searchParams }: { searchParams: SearchParams }
     readAvailableCars({
       category: filters.type || undefined,
       pickupLocation: filters.pickupLocation || undefined,
+      pickupDate: filters.pickup || undefined, // hide cars already taken on that day
     }),
     readAvailableCategories(),
     // The session cookie has no phone number, so read it from the database.

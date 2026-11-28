@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { db } from "@/app/lib/db";
-import { readCars } from "@/app/lib/cars";
+import { readCars, type Car } from "@/app/lib/cars";
+import { formatShortDate } from "@/app/lib/rental-status";
 import { requireStaff } from "@/app/lib/staffAuth";
 import TopBar, { TopBarSkeleton } from "@/components/layouts/TopBar";
 import CarForm from "../dashboard/CarForm";
@@ -24,7 +25,7 @@ export default function StaffCarsPage() {
               <Link href="/staff/maintenance" className="px-6 py-3 bg-amber-600 text-white font-semibold rounded-lg hover:bg-amber-500">
                 MAINTENANCE ALERTS
               </Link>
-              <Link href="/staff/rental-activity" className="px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-500">
+              <Link href="/staff/rental-activity" className="px-6 py-3 bg-sky-600 text-white font-semibold rounded-lg hover:bg-sky-500">
                 RENTAL ACTIVITY
               </Link>
             </div>
@@ -80,14 +81,15 @@ async function CarList() {
               <div className="p-5 flex flex-col gap-1">
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="text-2xl font-bold">{car.year} {car.make} {car.model}</h3>
-                  <span className={`px-2 py-1 text-sm rounded-md ${car.status === "Maintenance" ? "bg-amber-700" : "bg-emerald-700"}`}>
-                    {car.status}
+                  <span className={`px-2 py-1 text-sm rounded-md ${statusBadge(car).className}`}>
+                    {statusBadge(car).label}
                   </span>
                 </div>
                 <p className="text-white/80">
                   {car.category} · {car.transmission} · {car.seats} seats
                 </p>
                 <p className="text-white/80">Pickup location: {car.pickupLocation}</p>
+                {car.booking && <BookingLine booking={car.booking} />}
                 <p className="text-xl font-semibold">${car.dailyRate.toFixed(2)} / day</p>
                 {car.description && <p className="text-white/70">{car.description}</p>}
                 <MaintenanceControls car={car} />
@@ -98,5 +100,32 @@ async function CarList() {
         </ul>
       )}
     </section>
+  );
+}
+
+/** Maintenance wins; then whether someone has the car today. A booking on later dates keeps it "Available". */
+function statusBadge(car: Car): { label: string; className: string } {
+  if (car.status === "Maintenance") return { label: "Maintenance", className: "bg-amber-700" };
+  if (car.booking?.kind === "rented") {
+    return car.booking.late ? { label: "Rented · late", className: "bg-red-700" } : { label: "Rented", className: "bg-sky-700" };
+  }
+  if (car.booking?.kind === "held") return { label: "On hold", className: "bg-slate-600" };
+  return { label: "Available", className: "bg-emerald-700" };
+}
+
+/** "Rented by Simply · Nov 26 → Nov 29", "Next booking: Simply · Dec 10 → Dec 12", ... */
+function BookingLine({ booking }: { booking: NonNullable<Car["booking"]> }) {
+  const lead =
+    booking.kind === "upcoming"
+      ? "Next booking:"
+      : booking.kind === "held"
+        ? "Held for"
+        : "Rented by";
+  return (
+    <p className={booking.late ? "text-red-300 font-semibold" : "text-sky-200 font-semibold"}>
+      {lead} {booking.customer} · {formatShortDate(booking.pickupDate)} → {formatShortDate(booking.returnDate)}
+      {booking.late && " (late)"}
+      {booking.pending && <span className="font-normal text-white/60"> (waiting for their code)</span>}
+    </p>
   );
 }

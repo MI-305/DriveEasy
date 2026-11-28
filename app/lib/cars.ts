@@ -1,5 +1,6 @@
 import { db } from "@/app/lib/db";
 import type { MaintenanceInfo } from "@/app/lib/maintenance";
+import { formatDay, holdsCar, overlaps, parseDay, todayInToronto } from "@/app/lib/booking-rules";
 
 /** A car as the pages see it (plain values only, safe to pass to client components). */
 export type Car = {
@@ -16,6 +17,17 @@ export type Car = {
   description: string | null;
   status: string; // "Available" or "Maintenance"
   maintenance?: MaintenanceInfo;
+  booking?: CarBooking; // staff catalog only: the car's current or next booking
+};
+
+/** A car's current or next booking, shown on the staff catalog. */
+export type CarBooking = {
+  kind: "rented" | "held" | "upcoming"; // rented/held = has the car today; upcoming = later dates
+  pending: boolean; // still waiting for the customer's emailed code
+  late: boolean; // picked up, past its return date, not marked returned yet
+  customer: string;
+  pickupDate: string; // YYYY-MM-DD
+  returnDate: string; // YYYY-MM-DD
 };
 
 /** What the add / edit car form saves. */
@@ -78,14 +90,82 @@ function toCarData(input: NewCar) {
   };
 }
 
-// The one rule for what customers can see.
+// ---- Which cars are taken (same rules as the booking form in booking-rules.ts) ----
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type HoldingBooking = {
+  carId: string;
+  status: string;
+  customerUsername: string;
+  pickupDate: Date;
+  returnDate: Date;
+  codeExpiresAt: Date | null;
+};
+
+/** Pending and confirmed bookings that still hold their car (holdsCar: the booking form's rule). */
+async function readHoldingBookings(now = new Date()): Promise<HoldingBooking[]> {
+  const rows = await db.booking.findMany({
+    where: { status: { in: ["Pending", "Confirmed"] } },
+    select: {
+      carId: true,
+      status: true,
+      customerUsername: true,
+      pickupDate: true,
+      returnDate: true,
+      codeExpiresAt: true,
+    },
+    orderBy: { pickupDate: "asc" },
+  });
+  return rows.filter((booking) => holdsCar(booking, now));
+}
+
+/** Picked up, past its return date, and not marked returned: the car is still out. */
+const isLate = (booking: HoldingBooking, today: Date) =>
+  booking.status === "Confirmed" && booking.returnDate <= today;
+
+/**
+ * Does this booking take the car on `day`? Uses the booking form's overlap rule
+ * (the return day is free), plus late rentals, which keep the car until staff mark it returned.
+ */
+function takesCarOn(booking: HoldingBooking, day: Date, today: Date) {
+  return overlaps(booking, { pickupDate: day, returnDate: new Date(day.getTime() + DAY_MS) }) || isLate(booking, today);
+}
+
+const todayDate = () => parseDay(todayInToronto()) as Date;
+
+// The rule for the customer catalog, apart from bookings: not in maintenance.
 const AVAILABLE = { status: "Available" };
 
 // ---- Staff ----
 
+/** Every car, with its current or next booking so staff can see when it's out. */
 export async function readCars(): Promise<Car[]> {
-  const rows = await db.car.findMany({ orderBy: { createdAt: "desc" } });
-  return rows.map(toCar);
+  const [rows, holding] = await Promise.all([
+    db.car.findMany({ orderBy: { createdAt: "desc" } }),
+    readHoldingBookings(),
+  ]);
+  const today = todayDate();
+
+  return rows.map((row) => {
+    const car = toCar(row);
+    const mine = holding.filter((b) => b.carId === row.id); // already sorted by pickup date
+    const current = mine.find((b) => takesCarOn(b, today, today));
+    const next = current ?? mine.find((b) => b.pickupDate > today);
+    if (!next) return car;
+
+    return {
+      ...car,
+      booking: {
+        kind: current ? (current.status === "Pending" ? "held" : "rented") : "upcoming",
+        pending: next.status === "Pending",
+        late: isLate(next, today),
+        customer: next.customerUsername,
+        pickupDate: formatDay(next.pickupDate),
+        returnDate: formatDay(next.returnDate),
+      },
+    };
+  });
 }
 
 export async function addCar(input: NewCar): Promise<Car> {
@@ -104,14 +184,26 @@ export async function deleteCar(id: string): Promise<void> {
   await db.car.delete({ where: { id } });
 }
 
-// ---- Customers (cars in maintenance never appear here) ----
+// ---- Customers ----
+// Cars in maintenance never appear. Cars taken on the customer's pick-up date (or today,
+// if they didn't choose one) are left out of the search. The booking form itself still
+// checks the full dates (assertCarFree in bookings.ts), so the car page stays open.
 
 export async function readAvailableCars(
-  filter: { category?: string; pickupLocation?: string } = {}
+  filter: { category?: string; pickupLocation?: string; pickupDate?: string } = {}
 ): Promise<Car[]> {
+  const today = todayDate();
+  const chosen = filter.pickupDate ? parseDay(filter.pickupDate) : null;
+  const day = chosen && chosen > today ? chosen : today;
+
+  const taken = new Set(
+    (await readHoldingBookings()).filter((b) => takesCarOn(b, day, today)).map((b) => b.carId)
+  );
+
   const rows = await db.car.findMany({
     where: {
       ...AVAILABLE,
+      ...(taken.size > 0 ? { id: { notIn: [...taken] } } : {}),
       ...(filter.category ? { category: filter.category } : {}),
       ...(filter.pickupLocation ? { pickupLocation: filter.pickupLocation } : {}),
     },
@@ -120,7 +212,7 @@ export async function readAvailableCars(
   return rows.map(toCar);
 }
 
-/** Categories that exist among available cars, for the Type dropdown. */
+/** Categories that exist among cars not in maintenance, for the Type dropdown. */
 export async function readAvailableCategories(): Promise<string[]> {
   const rows = await db.car.findMany({
     where: AVAILABLE,
@@ -131,6 +223,7 @@ export async function readAvailableCategories(): Promise<string[]> {
   return rows.map((row) => row.category);
 }
 
+/** One car for the customer's car page, or null if it's in maintenance or doesn't exist. */
 export async function readAvailableCar(id: string): Promise<Car | null> {
   const row = await db.car.findFirst({ where: { id, ...AVAILABLE } });
   return row ? toCar(row) : null;

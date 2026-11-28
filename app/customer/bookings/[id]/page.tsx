@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import PaymentPanel from "./PaymentPanel";
+import { readBookingReceipt } from "@/app/lib/payment-receipt";
 import { readCustomerBooking } from "@/app/lib/bookings";
 import { requireCustomer } from "@/app/lib/customerAuth";
 import { SEARCH_PATH } from "@/app/lib/catalog";
@@ -32,6 +34,8 @@ async function BookingContent({ params }: Props) {
   const heading =
     booking.status === "Confirmed" ? "Booking confirmed!" : booking.status === "Pending" ? "Confirm your booking" : `Booking ${booking.status.toLowerCase()}`;
 
+  const receipt = booking.status === "Confirmed" ? await readBookingReceipt(booking.id) : null;
+
   return (
     <div className="mx-auto w-full max-w-2xl flex flex-col gap-6 bg-white/10 border-3 border-black rounded-xl shadow-xl p-6">
       <h1 className={`text-4xl font-extrabold tracking-tight ${booking.status === "Confirmed" ? "text-emerald-300" : ""}`}>
@@ -62,7 +66,7 @@ async function BookingContent({ params }: Props) {
         </p>
       )}
 
-      {/* UI-2.2 (payment instructions and receipt) goes here, for confirmed bookings. */}
+      {booking.status === "Confirmed" && <PaymentPanel bookingId={booking.id} initialReceipt={receipt} />}
 
       <div className="flex flex-wrap justify-center gap-4">
         <Link href={SEARCH_PATH} className={buttonStyles.back}>

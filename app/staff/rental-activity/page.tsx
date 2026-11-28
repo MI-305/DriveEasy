@@ -7,7 +7,7 @@ import { formatShortDate } from "@/app/lib/rental-status";
 import TopBar, { TopBarSkeleton } from "@/components/layouts/TopBar";
 import MarkReturnedButton from "./MarkReturnedButton";
 
-const PAGE_PATH = "/staff/rental-activtiy";
+const PAGE_PATH = "/staff/rental-activity";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 type Filter = "all" | RentalRow["status"];
