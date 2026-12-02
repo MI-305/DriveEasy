@@ -6,6 +6,8 @@
 // Run from the project folder:  node --env-file=.env scripts/seed-rentals.mjs
 //   (adds them to the "Simply" account; to use another account, put its username at the end)
 // Undo (all samples):           node --env-file=.env scripts/seed-rentals.mjs --remove
+// Clear EVERY booking on the account (samples and real ones, can't be undone):
+//                               node --env-file=.env scripts/seed-rentals.mjs --clear
 import { PrismaClient } from "@prisma/client";
 
 const db = new PrismaClient();
@@ -14,7 +16,11 @@ const DEFAULT_USERNAME = "Simply";
 const SITE = "http://localhost:3000";
 
 try {
-  if (process.argv.includes("--remove")) {
+  if (process.argv.includes("--clear")) {
+    const username = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? DEFAULT_USERNAME;
+    const { count } = await db.booking.deleteMany({ where: { customerUsername: username } });
+    console.log(`Deleted all ${count} booking(s) for "${username}".`);
+  } else if (process.argv.includes("--remove")) {
     const { count } = await db.booking.deleteMany({
       // paymentMethod: older versions of this script tagged samples there
       where: { OR: [{ confirmationCode: TAG }, { paymentMethod: TAG }] },
@@ -50,7 +56,7 @@ try {
       // returned / cancelled ones are in the past, so they never block a car.
       const scenarios = [
         { key: "late", slot: 0, pickup: -5, ret: -1, status: "Confirmed" },
-        { key: "rented", slot: 1, pickup: -1, ret: 2, status: "Confirmed" },
+        { key: "rented", slot: 1, pickup: -1, ret: 1, status: "Confirmed" }, // due back tomorrow (tests the reminder email)
         { key: "held", slot: 2, pickup: 0, ret: 3, status: "Pending", codeExpiresAt: new Date(now + 10 * 60_000) },
         { key: "upcoming", slot: 3, pickup: 5, ret: 8, status: "Confirmed" },
         { key: "expiredHold", slot: 3, pickup: 0, ret: 2, status: "Pending", codeExpiresAt: new Date(now - 60_000) },
@@ -99,12 +105,12 @@ try {
       line("\n=== 1. Customer search (log in as " + customer.username + ") ===");
       line(`${SITE}/customer/dashboard   (leave the date empty = today, ${ymd(0)})`);
       line(`  HIDDEN  ${name("late")}  - late, never returned`);
-      line(`  HIDDEN  ${name("rented")}  - rented ${ymd(-1)} to ${ymd(2)}`);
+      line(`  HIDDEN  ${name("rented")}  - rented ${ymd(-1)} to ${ymd(1)}`);
       line(`  HIDDEN  ${name("held")}  - on hold for 10 minutes (until about ${new Date(now + 10 * 60_000).toLocaleTimeString("en-CA", { timeZone: "America/Toronto", hour: "numeric", minute: "2-digit" })})`);
       line(`  SHOWN   ${name("upcoming")}  - only booked later (${ymd(5)} to ${ymd(8)}); it also has an expired hold for today, which doesn't count`);
 
-      line(`\nNow search with Pick-up date = ${ymd(2)}:`);
-      line(`  SHOWN   ${name("rented")}  - ${ymd(2)} is its return day, so it's free again`);
+      line(`\nNow search with Pick-up date = ${ymd(1)}:`);
+      line(`  SHOWN   ${name("rented")}  - ${ymd(1)} is its return day, so it's free again`);
       line(`  HIDDEN  ${name("late")}  - still out until staff mark it returned`);
       line(`\nNow search with Pick-up date = ${ymd(5)}:`);
       line(`  HIDDEN  ${name("upcoming")}  - booked from that day`);

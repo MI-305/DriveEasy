@@ -165,8 +165,16 @@ export async function deliverBookingCode(booking: Booking, code: string) {
 
 type ConfirmResult = { ok: true } | { ok: false; error: string };
 
-/** Checks the code the customer typed. A correct code turns the booking from Pending into Confirmed. */
-export async function confirmBooking(bookingId: string, customerUsername: string, code: string): Promise<ConfirmResult> {
+/**
+ * Checks the code the customer typed. A correct code turns the booking from Pending into Confirmed
+ * and saves how they chose to pay (UI-2.1; Pay in Person unless they picked something else).
+ */
+export async function confirmBooking(
+  bookingId: string,
+  customerUsername: string,
+  code: string,
+  paymentMethod: string = "pay-in-person",
+): Promise<ConfirmResult> {
   const now = new Date();
 
   return db.$transaction(async (tx): Promise<ConfirmResult> => {
@@ -201,7 +209,13 @@ export async function confirmBooking(bookingId: string, customerUsername: string
 
     await tx.booking.update({
       where: { id: booking.id },
-      data: { status: "Confirmed", confirmedAt: now, confirmationCode: null, codeExpiresAt: null },
+      data: {
+        status: "Confirmed",
+        confirmedAt: now,
+        confirmationCode: null,
+        codeExpiresAt: null,
+        paymentMethod, // UI-2.1: chosen on the same form as the code
+      },
     });
     return { ok: true };
   });

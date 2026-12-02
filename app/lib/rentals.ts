@@ -148,3 +148,22 @@ export async function readCustomerRentals(username: string): Promise<CustomerRen
   }
   return rentals;
 }
+
+// ---- Late returns (staff Rental Activity button, customer Rental History button) ----
+
+/**
+ * How many rentals are late right now: confirmed, not returned, and their return date
+ * has passed (Toronto time). Same rule as "Late" on the Rental Activity page.
+ * Pass a username to count only that customer's late rentals.
+ */
+export async function countLateReturns(customerUsername?: string): Promise<number> {
+  const today = new Date(`${todayLocal()}T00:00:00Z`); // @db.Date columns are midnight UTC
+  return db.booking.count({
+    where: {
+      status: "Confirmed",
+      returnedAt: null,
+      returnDate: { lt: today },
+      ...(customerUsername ? { customerUsername } : {}),
+    },
+  });
+}

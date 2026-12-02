@@ -159,7 +159,8 @@ export async function readCars(): Promise<Car[]> {
       booking: {
         kind: current ? (current.status === "Pending" ? "held" : "rented") : "upcoming",
         pending: next.status === "Pending",
-        late: isLate(next, today),
+        // Same rule as Rental Activity: late only once the return date has passed (due today isn't late).
+        late: next.status === "Confirmed" && next.returnDate < today,
         customer: next.customerUsername,
         pickupDate: formatDay(next.pickupDate),
         returnDate: formatDay(next.returnDate),
@@ -227,4 +228,51 @@ export async function readAvailableCategories(): Promise<string[]> {
 export async function readAvailableCar(id: string): Promise<Car | null> {
   const row = await db.car.findFirst({ where: { id, ...AVAILABLE } });
   return row ? toCar(row) : null;
+}
+
+// ---- Staff: maintenance alerts (for the banner on the staff dashboard) ----
+
+/** One flagged car, as the dashboard banner shows it. */
+export type MaintenanceAlert = {
+  carId: string;
+  carTitle: string;
+  reason: string;
+  immediate: boolean;
+  flaggedAt: string; // ISO time
+};
+
+/**
+ * Every car flagged for maintenance: immediate ones first, then the ones waiting longest.
+ * A car counts as flagged when it has a reason, a level and a flagged time (same rule as toCar).
+ */
+export async function readMaintenanceAlerts(): Promise<MaintenanceAlert[]> {
+  const rows = await db.car.findMany({
+    where: {
+      maintenanceReason: { not: null },
+      maintenanceLevel: { not: null },
+      maintenanceFlaggedAt: { not: null },
+    },
+    select: {
+      id: true,
+      year: true,
+      make: true,
+      model: true,
+      maintenanceReason: true,
+      maintenanceLevel: true,
+      maintenanceFlaggedAt: true,
+    },
+    orderBy: { maintenanceFlaggedAt: "asc" },
+  });
+
+  const alerts = rows.map((row) => ({
+    carId: row.id,
+    carTitle: `${row.year} ${row.make} ${row.model}`,
+    reason: row.maintenanceReason ?? "",
+    // "Immediate" vs "Non-immediate" (case-insensitive, in case the stored spelling differs).
+    immediate: (row.maintenanceLevel ?? "").trim().toLowerCase() === "immediate",
+    flaggedAt: (row.maintenanceFlaggedAt as Date).toISOString(),
+  }));
+
+  // Immediate first; the sort is stable, so each level stays oldest-flagged first.
+  return alerts.sort((a, b) => Number(b.immediate) - Number(a.immediate));
 }

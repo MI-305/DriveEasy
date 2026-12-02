@@ -3,8 +3,8 @@
 import { useActionState, useState } from "react";
 import { startBookingAction, type BookingFormState } from "./actions";
 import { parseDay, rentalDays, totalPrice, MAX_RENTAL_DAYS } from "@/app/lib/booking-rules";
-import { LOCATIONS } from "@/app/lib/locations";
 import { buttonStyles } from "@/components/layouts/styles";
+import { DropoffChoice } from "@/components/layouts/LocationPicker";
 
 const fieldStyles =
   "mt-2 w-full px-3 py-2 rounded-lg bg-black/40 border border-white/20 text-white text-lg focus:outline-none focus:border-indigo-500 transition-colors [&>option]:text-black";
@@ -32,7 +32,13 @@ export default function BookingForm({ carId, dailyRate, pickupLocation, today, i
     <form action={formAction} className="flex flex-col gap-4 bg-black/30 rounded-lg p-5">
       <h2 className="text-2xl font-extrabold">Book this car</h2>
       {/* key: redraw the fields with the values sent back after a failed submit */}
-      <BookingFields key={state.attempt} state={state} dailyRate={dailyRate} today={today} />
+      <BookingFields
+        key={state.attempt}
+        state={state}
+        dailyRate={dailyRate}
+        today={today}
+        pickupLocation={pickupLocation}
+      />
 
       {/* UI-2.1 (payment options) goes here. */}
 
@@ -48,7 +54,17 @@ export default function BookingForm({ carId, dailyRate, pickupLocation, today, i
   );
 }
 
-function BookingFields({ state, dailyRate, today }: { state: BookingFormState; dailyRate: number; today: string }) {
+function BookingFields({
+  state,
+  dailyRate,
+  today,
+  pickupLocation,
+}: {
+  state: BookingFormState;
+  dailyRate: number;
+  today: string;
+  pickupLocation: string;
+}) {
   const [pickupDate, setPickupDate] = useState(state.values.pickupDate ?? "");
   const [returnDate, setReturnDate] = useState(state.values.returnDate ?? "");
 
@@ -62,7 +78,7 @@ function BookingFields({ state, dailyRate, today }: { state: BookingFormState; d
 
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-lg font-semibold">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-lg font-semibold">
         <label>
           Pick-up date
           <input
@@ -90,18 +106,13 @@ function BookingFields({ state, dailyRate, today }: { state: BookingFormState; d
           />
           {error("returnDate")}
         </label>
+      </div>
 
-        <label>
-          Drop-off location
-          <select name="dropoffLocation" defaultValue={state.values.dropoffLocation} className={fieldStyles} required>
-            {LOCATIONS.map((place) => (
-              <option key={place} value={place}>
-                {place}
-              </option>
-            ))}
-          </select>
-          {error("dropoffLocation")}
-        </label>
+      {/* Drop-off: "Return to the same location" (the car's branch) or pick another city and branch.
+          Still sends a real location as "dropoffLocation", so the booking action is unchanged. */}
+      <div>
+        <DropoffChoice pickupLocation={pickupLocation} defaultValue={state.values.dropoffLocation ?? ""} />
+        {error("dropoffLocation")}
       </div>
 
       <p className="text-xl font-semibold text-emerald-300">

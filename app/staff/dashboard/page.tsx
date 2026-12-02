@@ -7,7 +7,9 @@ import { requireStaff } from "@/app/lib/staffAuth";
 import TopBar, { TopBarSkeleton } from "@/components/layouts/TopBar";
 import CarForm from "../dashboard/CarForm";
 import CarControls from "../dashboard/CarControls";
+import MaintenanceBanner from "../dashboard/MaintenanceBanner";
 import MaintenanceControls from "../dashboard/MaintenanceControls";
+import RentalActivityButton, { RentalActivityLink } from "./RentalActivityButton";
 
 // UI-6.1: Staff car catalog page (/staff/cars)
 export default function StaffCarsPage() {
@@ -25,11 +27,15 @@ export default function StaffCarsPage() {
               <Link href="/staff/maintenance" className="px-6 py-3 bg-amber-600 text-white font-semibold rounded-lg hover:bg-amber-500">
                 MAINTENANCE ALERTS
               </Link>
-              <Link href="/staff/rental-activity" className="px-6 py-3 bg-sky-600 text-white font-semibold rounded-lg hover:bg-sky-500">
-                RENTAL ACTIVITY
-              </Link>
+              <Suspense fallback={<RentalActivityLink />}>
+                <RentalActivityButton />
+              </Suspense>
             </div>
           </div>
+
+          <Suspense fallback={null}>
+              <MaintenanceBanner />
+          </Suspense>
 
           <CarForm />
 

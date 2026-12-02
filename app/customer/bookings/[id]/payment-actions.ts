@@ -1,13 +1,15 @@
 "use server";
 
+import { after } from "next/server";
 import { db } from "@/app/lib/db";
 import { requireCustomer } from "@/app/lib/customerAuth";
 import type { BookingReceipt } from "@/app/lib/payment-options";
-import { isPaymentMethod, readBookingReceipt } from "@/app/lib/payment-receipt";
+import { readBookingReceipt } from "@/app/lib/payment-receipt";
+import { DEFAULT_PAYMENT_METHOD, checkPaymentInput } from "@/app/lib/payment-validation";
+import { emailReceipt } from "@/app/lib/receipt-email";
 
 export type SavePaymentResult = { ok: true; receipt: BookingReceipt } | { ok: false; error: string };
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * UI-2.1 / UI-2.2: saves the customer's payment method on a confirmed booking
@@ -22,17 +24,13 @@ export async function savePaymentAction(
 
   if (typeof bookingId !== "string" || !bookingId) return { ok: false, error: "Booking not found." };
 
-  const method = input?.method;
-  if (!isPaymentMethod(method)) return { ok: false, error: "Choose a payment method." };
-
-  const cardLast4 = typeof input.cardLast4 === "string" ? input.cardLast4.trim() : "";
-  const paypalEmail = typeof input.paypalEmail === "string" ? input.paypalEmail.trim() : "";
-  if (method === "card" && !/^\d{4}$/.test(cardLast4)) {
-    return { ok: false, error: "Enter the last 4 digits of your card." };
-  }
-  if (method === "paypal" && !EMAIL.test(paypalEmail)) {
-    return { ok: false, error: "Enter the email address of your PayPal account." };
-  }
+  const payment = checkPaymentInput({
+    method: input?.method,
+    cardLast4: input?.cardLast4,
+    paypalEmail: input?.paypalEmail,
+  });
+  if (!payment.ok) return { ok: false, error: payment.error };
+  const { method, cardLast4, paypalEmail } = payment;
 
   const booking = await db.booking.findUnique({
     where: { id: bookingId },
@@ -43,12 +41,17 @@ export async function savePaymentAction(
     return { ok: false, error: "Booking not found." };
   }
   if (booking.status !== "Confirmed") return { ok: false, error: "Only confirmed bookings can be paid." };
-  if (booking.paymentMethod) return { ok: false, error: "This booking already has a payment method." };
+  // Pay in Person (or nothing yet) can still be switched; an online payment can't be changed.
+  const changeable = booking.paymentMethod === null || booking.paymentMethod === DEFAULT_PAYMENT_METHOD;
+  if (!changeable) return { ok: false, error: "This booking has already been paid online." };
 
   try {
-    // Only saves if no payment method was set in the meantime (e.g. a double click).
+    // Only saves if it wasn't paid online in the meantime (e.g. a double click).
     await db.booking.update({
-      where: { id: bookingId, paymentMethod: null },
+      where: {
+        id: bookingId,
+        OR: [{ paymentMethod: null }, { paymentMethod: DEFAULT_PAYMENT_METHOD }],
+      },
       data: { paymentMethod: method },
     });
   } catch (error) {
@@ -56,10 +59,10 @@ export async function savePaymentAction(
     return { ok: false, error: "Couldn't save your payment. Try again." };
   }
 
-  const receipt = await readBookingReceipt(bookingId, {
-    cardLast4: method === "card" ? cardLast4 : undefined,
-    paypalEmail: method === "paypal" ? paypalEmail : undefined,
-  });
+  const receipt = await readBookingReceipt(bookingId, { cardLast4, paypalEmail });
+  // Email the updated receipt after the response is sent, so paying isn't slowed down.
+  if (receipt) after(() => emailReceipt(receipt, { updated: true }));
+
   return receipt
     ? { ok: true, receipt }
     : { ok: false, error: "Payment saved, but the receipt couldn't be loaded. Refresh the page." };
