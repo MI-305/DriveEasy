@@ -23,6 +23,19 @@ export async function POST(request: Request) {
     const passwordOk = await checkPassword(customer?.passwordHash, password);
     if (!customer || !passwordOk) return fail("Invalid credentials.", 401);
 
+    // Never chose to set up or skip 2FA (e.g. left during sign-up, or got locked out while
+    // setting it up): send them back to that choice before signing in.
+    if (customer.twoFactorStatus === "PENDING") {
+      const response = NextResponse.json({
+        message: "Please finish setting up two-factor authentication.",
+        requires2FA: false,
+        requires2FASetup: true,
+        username: customer.username,
+        accountType: "customer",
+      });
+      return attachPending(response, "customer", customer.username, "enroll");
+    }
+
     // 2FA enrolled: send a code and let the client continue to /2FA/verification.
     if (customer.twoFactorStatus === "ACTIVE") {
       const { code, fields } = issueCode();

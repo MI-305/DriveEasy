@@ -5,13 +5,17 @@ import { logOut, switchPortal } from "@/app/lib/accountActions";
 
 type Role = "customer" | "staff";
 
+/** 2FA state for the menu: on, or a link to set it up. */
+export type TwoFactorInfo = { active: boolean; setupHref: string };
+
 type Props = {
   role: Role;
   name: string;
   email?: string | null;
+  twoFactor?: TwoFactorInfo | null;
 };
 
-export default function AccountMenu({ role, name, email }: Props) {
+export default function AccountMenu({ role, name, email, twoFactor }: Props) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +108,23 @@ export default function AccountMenu({ role, name, email }: Props) {
           </div>
 
           <div className="my-1 h-px bg-white/10" />
+
+          {/* Two-factor authentication: a status line when on, a setup link when not */}
+          {twoFactor?.active && (
+            <p className="flex items-center gap-3 px-4 py-2.5 text-sm text-emerald-300">
+              <Icon>✓</Icon>
+              Two-factor authentication on
+            </p>
+          )}
+          {twoFactor && !twoFactor.active && (
+            <a href={twoFactor.setupHref} role="menuitem" className={itemClass}>
+              <Icon>🔒</Icon>
+              <span className="flex-1">Set up two-factor authentication</span>
+              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                Recommended
+              </span>
+            </a>
+          )}
 
           {/* Switch portal: opens the other portal's login page */}
           <button

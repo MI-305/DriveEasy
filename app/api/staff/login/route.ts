@@ -24,6 +24,18 @@ export async function POST(request: Request) {
     const passwordOk = await checkPassword(staff?.passwordHash, password);
     if (!staff || !passwordOk) return fail("Invalid staff credentials.", 401);
 
+    // Never chose to set up or skip 2FA: send them back to that choice before signing in.
+    if (staff.twoFactorStatus === "PENDING") {
+      const response = NextResponse.json({
+        message: "Please finish setting up two-factor authentication.",
+        requires2FA: false,
+        requires2FASetup: true,
+        userId: staff.id,
+        accountType: "staff",
+      });
+      return attachPending(response, "staff", staff.id, "enroll");
+    }
+
     if (staff.twoFactorStatus === "ACTIVE") {
       const { code, fields } = issueCode();
       await accounts.staff.update(staff.id, fields);

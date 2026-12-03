@@ -1,7 +1,8 @@
 import crypto from "crypto";
+import { RESEND_WAIT_SECONDS } from "@/app/lib/auth";
 import { sendVerificationCode } from "@/app/lib/mailer";
 
-const CODE_TTL_MS = 10 * 60 * 1000;
+export const CODE_TTL_MS = 10 * 60 * 1000;
 const CODE_TTL_MINUTES = CODE_TTL_MS / 60_000;
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -18,13 +19,30 @@ export function issueCode() {
   };
 }
 
+/**
+ * Seconds left before another code may be sent. Worked out from the current code's
+ * expiry time (expiry minus 10 minutes = when it was sent), so no extra column is needed.
+ * 0 when there is no code, e.g. after it was thrown away for too many wrong attempts.
+ */
+export function secondsUntilResend(expiresAt: Date | null, now = Date.now()): number {
+  if (!expiresAt) return 0;
+  const sentAt = expiresAt.getTime() - CODE_TTL_MS;
+  return Math.max(0, Math.ceil((sentAt + RESEND_WAIT_SECONDS * 1000 - now) / 1000));
+}
+
+/** "isholam30@gmail.com" -> "is•••••••@gmail.com", for "code sent to …" messages. */
+export function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!domain) return email;
+  const shown = local.slice(0, Math.min(2, local.length));
+  return `${shown}${"•".repeat(Math.max(1, local.length - shown.length))}@${domain}`;
+}
+
 /** Emails the code. Returns whether it went out, for the response. */
 export async function deliverTwoFactorCode(opts: { code: string; email?: string | null }) {
   // Handy while developing; never log codes in production.
   if (isDev) {
-    console.log(
-      `[DEVELOPMENT] 2FA code ${opts.code} -> email: ${opts.email ?? "none"}`
-    );
+    console.log(`[DEVELOPMENT] 2FA code ${opts.code} -> email: ${opts.email ?? "none"}`);
   }
 
   let emailed = false;

@@ -5,6 +5,9 @@ export const DASHBOARD: Record<AccountType, string> = {
   staff: "/staff/dashboard",
 };
 
+/** How long someone waits between "Send a new code" requests (the server enforces it too). */
+export const RESEND_WAIT_SECONDS = 60;
+
 export function parseAccountType(value: string | null): AccountType {
   return value === "staff" ? "staff" : "customer";
 }

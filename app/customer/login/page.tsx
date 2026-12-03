@@ -23,11 +23,14 @@ export default function CustomerLoginPage() {
           const { ok, data, error } = await postJson("/api/customer/login", values);
           if (!ok) return error ?? "Invalid customer credentials.";
 
-          router.push(
-            data?.requires2FA
-              ? twoFactorUrl("/2FA/verification", data.username, "customer")
-              : DASHBOARD.customer
-          );
+          if (data?.requires2FASetup) {
+            // 2FA setup was never finished: back to the "set up or skip" page.
+            router.push(twoFactorUrl("/2FA", data.username, "customer"));
+          } else if (data?.requires2FA) {
+            router.push(twoFactorUrl("/2FA/verification", data.username, "customer"));
+          } else {
+            router.push(DASHBOARD.customer);
+          }
         }}
       />
     </AuthShell>
