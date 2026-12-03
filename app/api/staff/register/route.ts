@@ -17,11 +17,11 @@ export async function POST(request: Request) {
     const passwordError = validatePassword(password);
     if (passwordError) return fail(passwordError, 400);
 
+    // Email is required; readContact rejects a missing or invalid address.
     const contact = readContact(body);
     if (!contact.ok) return fail(contact.error, 400);
 
-    const { email, phoneNumber } = contact;
-    const wanted = { username, email, phoneNumber };
+    const wanted = { username, email: contact.email };
 
     const existing = await db.staff.findFirst({ where: { OR: conflictFilter(wanted) } });
     if (existing) return fail(conflictMessage(existing, wanted, true), 409);
@@ -39,7 +39,6 @@ export async function POST(request: Request) {
           id: staff.id,
           username: staff.username,
           email: staff.email,
-          phoneNumber: staff.phoneNumber,
           role: staff.role,
         },
       },

@@ -14,7 +14,7 @@ export async function POST(request: Request) {
       return fail("Credentials are required.", 400);
     }
 
-    // Staff can sign in with username, email or phone number.
+    // Staff can sign in with username or email.
     const username = identifier.trim();
     const contact = parseContact(username);
     const staff = await db.staff.findFirst({
@@ -31,7 +31,6 @@ export async function POST(request: Request) {
       const deliveryMethods = await deliverTwoFactorCode({
         code,
         email: staff.twoFactorEmail || staff.email,
-        phone: staff.twoFactorPhone || staff.phoneNumber,
       });
 
       const response = NextResponse.json({

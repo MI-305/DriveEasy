@@ -14,7 +14,7 @@ export async function POST(request: Request) {
       return fail("Credentials are required.", 400);
     }
 
-    // Customers sign in with the email or phone number they registered with.
+    // Customers sign in with the email they registered with.
     const contact = parseContact(identifier);
     const customer = contact
       ? await db.customer.findFirst({ where: contactFilter(contact) })
@@ -31,7 +31,6 @@ export async function POST(request: Request) {
       const deliveryMethods = await deliverTwoFactorCode({
         code,
         email: customer.twoFactorEmail || customer.email,
-        phone: customer.twoFactorPhone || customer.phoneNumber,
       });
 
       const response = NextResponse.json({

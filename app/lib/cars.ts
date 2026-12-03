@@ -236,6 +236,7 @@ export async function readAvailableCar(id: string): Promise<Car | null> {
 export type MaintenanceAlert = {
   carId: string;
   carTitle: string;
+  pickupLocation: string;
   reason: string;
   immediate: boolean;
   flaggedAt: string; // ISO time
@@ -257,6 +258,7 @@ export async function readMaintenanceAlerts(): Promise<MaintenanceAlert[]> {
       year: true,
       make: true,
       model: true,
+      pickupLocation: true,
       maintenanceReason: true,
       maintenanceLevel: true,
       maintenanceFlaggedAt: true,
@@ -267,6 +269,7 @@ export async function readMaintenanceAlerts(): Promise<MaintenanceAlert[]> {
   const alerts = rows.map((row) => ({
     carId: row.id,
     carTitle: `${row.year} ${row.make} ${row.model}`,
+    pickupLocation: row.pickupLocation,
     reason: row.maintenanceReason ?? "",
     // "Immediate" vs "Non-immediate" (case-insensitive, in case the stored spelling differs).
     immediate: (row.maintenanceLevel ?? "").trim().toLowerCase() === "immediate",

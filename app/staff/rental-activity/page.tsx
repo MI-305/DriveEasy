@@ -103,6 +103,8 @@ async function RentalHistory({ searchParams }: { searchParams: SearchParams }) {
     return qs ? `${PAGE_PATH}?${qs}` : PAGE_PATH;
   };
 
+  const pdfHref = `${PAGE_PATH}/pdf${hrefFor(filter).slice(PAGE_PATH.length)}`;
+
   return (
     <section className="flex flex-col gap-6 text-white">
       {/* Counts (click one to filter) */}
@@ -147,6 +149,13 @@ async function RentalHistory({ searchParams }: { searchParams: SearchParams }) {
             SEARCH
           </button>
         </form>
+        <a
+          href={pdfHref}
+          className="inline-flex items-center gap-2 px-5 py-2 rounded-lg font-semibold bg-white/10 hover:bg-white/20"
+        >
+        <DownloadIcon />
+          DOWNLOAD PDF
+        </a>
       </div>
 
       {/* List */}
@@ -216,5 +225,16 @@ function RentalItem({ rental }: { rental: RentalRow }) {
         {!returned && <MarkReturnedButton bookingId={rental.id} carTitle={rental.carTitle} />}
       </div>
     </li>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}
+      strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+      <path d="M12 4v11" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 20h14" />
+    </svg>
   );
 }

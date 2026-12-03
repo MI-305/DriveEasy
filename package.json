@@ -12,6 +12,8 @@
   "dependencies": {
     "@prisma/client": "^6.15.0",
     "bcrypt": "^6.0.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "next": "16.4.2",
     "nodemailer": "^10.5.0",
     "otplib": "^13.5.0",

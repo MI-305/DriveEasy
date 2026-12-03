@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { maintenanceAlerts } from "@/app/lib/maintenance";
 import { requireStaff } from "@/app/lib/staffAuth";
+import { buttonStyles } from "@/components/layouts/styles";
 import MaintenanceControls from "../dashboard/MaintenanceControls";
 
 // UI-4.2: Staff maintenance alerts page (/staff/maintenance)
@@ -9,11 +10,23 @@ export default function MaintenancePage() {
   return (
     <div className="min-h-screen w-full flex flex-col items-center py-10 px-4 bg-gradient-to-br from-indigo-900 via-slate-800 to-blue-900">
       <main className="w-full max-w-5xl flex flex-col gap-8">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-5xl font-extrabold tracking-tight text-white">Maintenance Alerts</h1>
-          <Link href="/staff/dashboard" className="px-6 py-3 bg-white/5 text-white font-semibold rounded-lg hover:bg-emerald-400">
-            BACK
-          </Link>
+          <div className="flex items-center gap-3">
+            <a
+              href="/staff/maintenance/pdf"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-white/5 text-white font-semibold rounded-lg hover:bg-emerald-400"
+            >
+              <DownloadIcon />
+              DOWNLOAD PDF
+            </a>
+            <Link
+              href="/staff/dashboard"
+              className="px-6 py-3 bg-white/5 text-white font-semibold rounded-lg hover:bg-emerald-400"
+            >
+              BACK
+            </Link>
+          </div>
         </div>
 
         <Suspense fallback={<p className="text-white/70 text-lg">Loading alerts…</p>}>
@@ -61,5 +74,16 @@ async function AlertList() {
         })}
       </ul>
     </section>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}
+      strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+      <path d="M12 4v11" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 20h14" />
+    </svg>
   );
 }

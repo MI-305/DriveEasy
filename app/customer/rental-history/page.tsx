@@ -25,11 +25,20 @@ export default function CustomerRentalHistoryPage() {
 
       <div className="px-6 py-10">
         <main className="mx-auto w-full max-w-5xl flex flex-col gap-8">
-          <div className="flex flex-row items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <h1 className="text-4xl font-extrabold tracking-tight">Rental History</h1>
-            <Link href="/customer/dashboard" className={buttonStyles.back}>
-              SEARCH CARS
-            </Link>
+            <div className="flex items-center gap-3">
+              <a
+                href="/customer/rental-history/pdf"
+                className={`${buttonStyles.back} inline-flex items-center gap-2`}
+              >
+                <DownloadIcon />
+                DOWNLOAD PDF
+              </a>
+              <Link href="/customer/dashboard" className={buttonStyles.back}>
+                SEARCH CARS
+              </Link>
+            </div>
           </div>
 
           <Suspense fallback={<p className="text-white/70 text-lg">Loading your rentals…</p>}>
@@ -161,5 +170,16 @@ function RentalCard({ rental }: { rental: CustomerRental }) {
         <p className={`font-semibold ${rental.urgent ? "text-red-300" : "text-white/80"}`}>{rental.detail}</p>
       </div>
     </li>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}
+      strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+      <path d="M12 4v11" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 20h14" />
+    </svg>
   );
 }
