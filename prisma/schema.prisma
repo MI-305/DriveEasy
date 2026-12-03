@@ -16,14 +16,12 @@ datasource db {
 
 model Customer {
   username           String    @id
-  email              String?   @unique 
-  phoneNumber        String?   @unique
-  twoFactorEmail     String?   
-  twoFactorPhone     String?  
+  email              String?   @unique
+  twoFactorEmail     String?
   passwordHash       String
   twoFactorStatus    String    @default("PENDING") // PENDING, SKIPPED, or ACTIVE
-  twoFactorCode      String?   
-  twoFactorExpiresAt DateTime? 
+  twoFactorCode      String?
+  twoFactorExpiresAt DateTime?
   twoFactorAttempts  Int       @default(0)
   createdAt          DateTime  @default(now())
   bookings           Booking[]
@@ -33,14 +31,12 @@ model Staff {
   id                 String    @id @default(uuid())
   username           String    @unique
   email              String?   @unique
-  phoneNumber        String?   @unique
-  twoFactorEmail     String?   
-  twoFactorPhone     String? 
+  twoFactorEmail     String?
   passwordHash       String
   twoFactorStatus    String    @default("PENDING")
   role               String    @default("STAFF")
-  twoFactorCode      String?   
-  twoFactorExpiresAt DateTime? 
+  twoFactorCode      String?
+  twoFactorExpiresAt DateTime?
   twoFactorAttempts  Int       @default(0)
   createdAt          DateTime  @default(now())
 }

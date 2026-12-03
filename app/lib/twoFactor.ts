@@ -18,16 +18,12 @@ export function issueCode() {
   };
 }
 
-/** Sends the code. Returns which channels it went to, for the response. */
-export async function deliverTwoFactorCode(opts: {
-  code: string;
-  email?: string | null;
-  phone?: string | null;
-}) {
+/** Emails the code. Returns whether it went out, for the response. */
+export async function deliverTwoFactorCode(opts: { code: string; email?: string | null }) {
   // Handy while developing; never log codes in production.
   if (isDev) {
     console.log(
-      `[DEVELOPMENT] 2FA code ${opts.code} -> email: ${opts.email ?? "none"}, sms: ${opts.phone ?? "none"}`
+      `[DEVELOPMENT] 2FA code ${opts.code} -> email: ${opts.email ?? "none"}`
     );
   }
 
@@ -43,13 +39,9 @@ export async function deliverTwoFactorCode(opts: {
     }
   }
 
-  // TODO: SMS (e.g. Twilio Verify). Until then, phone codes only appear in the dev terminal.
-
   // In development the terminal counts as delivery, so every account can still sign in.
-  if (isDev) return { email: !!opts.email, sms: !!opts.phone };
+  if (isDev) return { email: !!opts.email };
 
-  if (!emailed) {
-    throw new Error("2FA code could not be delivered: this account has no email address (SMS is not set up yet).");
-  }
-  return { email: true, sms: false };
+  if (!emailed) throw new Error("2FA code could not be delivered: this account has no email address.");
+  return { email: true };
 }

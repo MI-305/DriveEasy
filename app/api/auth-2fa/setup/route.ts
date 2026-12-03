@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { accounts, sessionFor } from "@/app/lib/accounts";
-import { readChannel } from "@/app/lib/contact";
+import { readEmailField } from "@/app/lib/contact";
 import { fail } from "@/app/lib/http";
 import {
   attachPending,
@@ -57,32 +57,26 @@ export async function POST(request: NextRequest) {
       return clearPending(response);
     }
 
-    // ---- Initialize: save contact details and send a code ----
-    const email = readChannel(body.email, "email");
+    // ---- Initialize: save the email and send a code ----
+    const email = readEmailField(body.email);
     if (!email.ok) return fail(email.error, 400);
-    const phone = readChannel(body.phoneNumber, "phone");
-    if (!phone.ok) return fail(phone.error, 400);
 
-    // Typed values win (even when cleared); otherwise use what's saved, then the sign-up details.
-    const finalEmail = email.value !== undefined ? email.value : user.twoFactorEmail || user.email;
-    const finalPhone = phone.value !== undefined ? phone.value : user.twoFactorPhone || user.phoneNumber;
-    if (!finalEmail && !finalPhone) {
-      return fail("At least one communication route is required.", 400);
-    }
+    // A typed email wins; otherwise use the saved 2FA email, then the sign-up email.
+    const finalEmail = email.value || user.twoFactorEmail || user.email;
+    if (!finalEmail) return fail("An email address is required.", 400);
 
     const { code, fields } = issueCode();
     await account.update(key, {
       ...fields,
-      ...(email.value !== undefined ? { twoFactorEmail: email.value } : {}),
-      ...(phone.value !== undefined ? { twoFactorPhone: phone.value } : {}),
+      ...(email.value ? { twoFactorEmail: email.value } : {}),
     });
 
-    await deliverTwoFactorCode({ code, email: finalEmail, phone: finalPhone });
+    await deliverTwoFactorCode({ code, email: finalEmail });
 
     const response = NextResponse.json({
       message: "2FA code generated successfully.",
       status: "PENDING",
-      deliveryTargets: { email: finalEmail, phone: finalPhone },
+      deliveryTargets: { email: finalEmail },
     });
     // Lets the next step (/api/auth-2fa/verify) know who is verifying.
     return attachPending(response, accountType, key, "enroll");

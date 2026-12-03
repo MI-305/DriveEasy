@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { db } from "@/app/lib/db";
 import { requireStaff } from "@/app/lib/staffAuth";
 import { readRentalHistory, type RentalRow } from "@/app/lib/rentals";
 import { formatShortDate } from "@/app/lib/rental-status";
@@ -70,20 +69,7 @@ export default function StaffRentalHistoryPage({ searchParams }: { searchParams:
 async function StaffTopBar() {
   const staff = await requireStaff();
 
-  // The session cookie has no phone number, so read it from the database.
-  const details = await db.staff.findUnique({
-    where: { id: staff.id },
-    select: { phoneNumber: true },
-  });
-
-  return (
-    <TopBar
-      role="staff"
-      name={staff.username}
-      email={staff.email}
-      phone={details?.phoneNumber}
-    />
-  );
+  return <TopBar role="staff" name={staff.username} email={staff.email} />;
 }
 
 async function RentalHistory({ searchParams }: { searchParams: SearchParams }) {

@@ -9,10 +9,9 @@ type Props = {
   role: Role;
   name: string;
   email?: string | null;
-  phone?: string | null;
 };
 
-export default function AccountMenu({ role, name, email, phone }: Props) {
+export default function AccountMenu({ role, name, email }: Props) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -98,7 +97,6 @@ export default function AccountMenu({ role, name, email, phone }: Props) {
             <div className="min-w-0">
               <p className="truncate font-semibold">{name}</p>
               {email && <p className="truncate text-xs text-white/60">{email}</p>}
-              {phone && <p className="truncate text-xs text-white/60">{phone}</p>}
               <span className="mt-1 inline-block rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/70">
                 {role}
               </span>

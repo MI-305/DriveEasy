@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { db } from "@/app/lib/db";
 import { requireCustomer } from "@/app/lib/customerAuth";
 import { readCustomerRentals, type CustomerRental } from "@/app/lib/rentals";
 import { formatShortDate } from "@/app/lib/rental-status";
@@ -45,13 +44,7 @@ export default function CustomerRentalHistoryPage() {
 async function CustomerTopBar() {
   const customer = await requireCustomer();
 
-  // The session cookie has no phone number, so read it from the database.
-  const details = await db.customer.findUnique({
-    where: { username: customer.username },
-    select: { phoneNumber: true },
-  });
-
-  return <TopBar role="customer" name={customer.username} email={customer.email} phone={details?.phoneNumber} />;
+  return <TopBar role="customer" name={customer.username} email={customer.email} />;
 }
 
 async function RentalSections() {

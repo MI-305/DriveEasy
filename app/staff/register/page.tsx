@@ -9,7 +9,7 @@ import { twoFactorUrl } from "@/app/lib/auth";
 const FIELDS = [
   { name: "id", label: "Staff ID:" },
   { name: "username", label: "Username:" },
-  { name: "identifier", label: "Email/Phone Number:" },
+  { name: "identifier", label: "Email:", type: "email" },
   { name: "password", label: "Password:", type: "password" },
 ] as const;
 

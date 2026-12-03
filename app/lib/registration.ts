@@ -1,8 +1,8 @@
-type Identity = { username: string; email: string | null; phoneNumber: string | null };
+type Identity = { username: string; email: string | null };
 
 /** `OR` conditions that find any existing account clashing with the new one. */
-export function conflictFilter({ username, email, phoneNumber }: Identity) {
-  return [{ username }, ...(email ? [{ email }] : []), ...(phoneNumber ? [{ phoneNumber }] : [])];
+export function conflictFilter({ username, email }: Identity) {
+  return [{ username }, ...(email ? [{ email }] : [])];
 }
 
 export function conflictMessage(existing: Identity, wanted: Identity, staff = false) {
@@ -10,9 +10,6 @@ export function conflictMessage(existing: Identity, wanted: Identity, staff = fa
 
   if (existing.username === wanted.username) return `${noun("username")} is already taken.`;
   if (wanted.email && existing.email === wanted.email) return `${noun("email")} is already registered.`;
-  if (wanted.phoneNumber && existing.phoneNumber === wanted.phoneNumber) {
-    return `${noun("phone number")} is already registered.`;
-  }
   return "An account with these details already exists.";
 }
 

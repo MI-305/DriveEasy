@@ -7,7 +7,7 @@ import { buttonStyles, errorStyles, inputStyles } from "../layouts/styles";
 export type FieldConfig<K extends string> = {
   name: K;
   label: string;
-  type?: "text" | "password";
+  type?: "text" | "password" | "email";
 };
 
 type Props<K extends string> = {

@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { db } from "@/app/lib/db";
 import { readCars, type Car } from "@/app/lib/cars";
 import { formatShortDate } from "@/app/lib/rental-status";
 import { requireStaff } from "@/app/lib/staffAuth";
@@ -51,20 +50,7 @@ export default function StaffCarsPage() {
 async function StaffTopBar() {
   const staff = await requireStaff();
 
-  // The session cookie has no phone number, so read it from the database.
-  const details = await db.staff.findUnique({
-    where: { id: staff.id },
-    select: { phoneNumber: true },
-  });
-
-  return (
-    <TopBar
-      role="staff"
-      name={staff.username}
-      email={staff.email}
-      phone={details?.phoneNumber}
-    />
-  );
+  return <TopBar role="staff" name={staff.username} email={staff.email} />;
 }
 
 async function CarList() {

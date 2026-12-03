@@ -9,7 +9,6 @@ export type TwoFactorFields = Partial<{
   twoFactorExpiresAt: Date | null;
   twoFactorAttempts: number;
   twoFactorEmail: string | null;
-  twoFactorPhone: string | null;
 }>;
 
 // Applied when a code is successfully used, so it can never be replayed.

@@ -5,13 +5,12 @@ type Props = {
   role: "customer" | "staff";
   name: string;
   email?: string | null;
-  phone?: string | null;
 };
 
 const shell = "sticky top-0 z-40 w-full border-b border-white/10 bg-slate-900/60 backdrop-blur-md";
 const inner = "mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-6 px-6";
 
-export default function TopBar({ role, name, email, phone }: Props) {
+export default function TopBar({ role, name, email }: Props) {
   const home = role === "staff" ? "/staff/dashboard" : "/customer/dashboard";
 
   return (
@@ -20,7 +19,7 @@ export default function TopBar({ role, name, email, phone }: Props) {
         <Link href={home} className="text-lg font-extrabold tracking-tight text-white hover:text-emerald-300">
           {role === "staff" ? "Staff Portal" : "Customer Portal"}
         </Link>
-        <AccountMenu role={role} name={name} email={email} phone={phone} />
+        <AccountMenu role={role} name={name} email={email} />
       </div>
     </header>
   );

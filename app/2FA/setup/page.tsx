@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { TwoFactorShell } from "@/components/auth/TwoFactorShell";
 import { buttonStyles, errorStyles } from "@/components/layouts/styles";
@@ -11,27 +11,25 @@ import { twoFactorIdentity, twoFactorUrl } from "@/app/lib/auth";
 const inputStyles =
   "px-4 py-3 rounded-lg bg-black/40 border border-slate-600 text-black placeholder-white/30 text-xl focus:outline-none focus:border-indigo-500 transition-colors";
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function TwoFactorSetupPage() {
   const router = useRouter();
   const { identifier, accountType } = useTwoFactorParams();
 
-  const [contact, setContact] = useState({ email: "", phoneNumber: "" });
+  const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setContact((prev) => ({ ...prev, [name]: value }));
-  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    const email = contact.email.trim();
-    const phoneNumber = contact.phoneNumber.trim();
-
-    if (!email && !phoneNumber) {
-      return setError("Please provide either an email address and/or a phone number to continue.");
+    const address = email.trim();
+    if (!address) {
+      return setError("Please enter an email address to continue.");
+    }
+    if (!EMAIL.test(address)) {
+      return setError("Please enter a valid email address.");
     }
     if (!identifier) {
       return setError("Missing required tracking parameters from login context.");
@@ -42,8 +40,7 @@ export default function TwoFactorSetupPage() {
     const { ok, error } = await postJson("/api/auth-2fa/setup", {
       ...twoFactorIdentity(identifier, accountType),
       action: "initialize",
-      email: email || null,
-      phoneNumber: phoneNumber || null,
+      email: address,
     });
 
     if (!ok) {
@@ -58,9 +55,8 @@ export default function TwoFactorSetupPage() {
     <TwoFactorShell>
       <form onSubmit={handleSubmit} className="w-full flex flex-col items-center gap-4">
         <p className="max-w-xl text-lg font-medium text-gray-700 leading-relaxed">
-          Enter email and/or phone number for 2FA verification. A verification code will be sent to
-          the provided email and/or phone number. Please enter the code in the next step to complete
-          the 2FA setup process.
+          Enter your email address for 2FA verification. A verification code will be sent to this
+          email. Please enter the code in the next step to complete the 2FA setup process.
         </p>
 
         {error && (
@@ -75,18 +71,13 @@ export default function TwoFactorSetupPage() {
             id="email"
             name="email"
             type="email"
-            value={contact.email}
-            onChange={handleChange}
-            className={inputStyles}
-          />
-
-          <label htmlFor="phoneNumber">Phone Number:</label>
-          <input
-            id="phoneNumber"
-            name="phoneNumber"
-            type="tel"
-            value={contact.phoneNumber}
-            onChange={handleChange}
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setError("");
+            }}
             className={inputStyles}
           />
         </div>

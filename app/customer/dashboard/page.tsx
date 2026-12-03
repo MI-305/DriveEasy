@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { db } from "@/app/lib/db";
 import { readAvailableCars, readAvailableCategories } from "@/app/lib/cars";
 import { SEARCH_PATH, readFilters } from "@/app/lib/catalog";
 import { requireCustomer } from "@/app/lib/customerAuth";
@@ -25,18 +24,13 @@ async function DashboardContent({ searchParams }: { searchParams: SearchParams }
   const pickupOk = !!raw.pickup && /^\d{4}-\d{2}-\d{2}$/.test(raw.pickup) && raw.pickup >= today;
   const filters = { ...raw, pickup: pickupOk ? raw.pickup : "" };
 
-  const [cars, types, details, lateCount, allLocations] = await Promise.all([
+  const [cars, types, lateCount, allLocations] = await Promise.all([
     readAvailableCars({
       category: filters.type || undefined,
       pickupLocation: filters.pickupLocation || undefined,
       pickupDate: filters.pickup || undefined, // hide cars already taken on that day
     }),
     readAvailableCategories(),
-    // The session cookie has no phone number, so read it from the database.
-    db.customer.findUnique({
-      where: { username: customer.username },
-      select: { phoneNumber: true },
-    }),
     countLateReturns(customer.username), // for the Rental History button
     // Same search without the location, to count cars per branch for the sidebar.
     readAvailableCars({
@@ -71,12 +65,7 @@ async function DashboardContent({ searchParams }: { searchParams: SearchParams }
 
   return (
     <div className={pageBg}>
-      <TopBar
-        role="customer"
-        name={customer.username}
-        email={customer.email}
-        phone={details?.phoneNumber}
-      />
+      <TopBar role="customer" name={customer.username} email={customer.email} />
 
       <div className="px-6 py-10">
         <div className="mx-auto w-full max-w-6xl flex flex-col gap-6">

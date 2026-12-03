@@ -7,7 +7,7 @@ import { postJson } from "@/app/lib/api";
 import { DASHBOARD, twoFactorUrl } from "@/app/lib/auth";
 
 const FIELDS = [
-  { name: "identifier", label: "Email/Phone Number:" },
+  { name: "identifier", label: "Email:", type: "email" },
   { name: "password", label: "Password:", type: "password" },
 ] as const;
 
