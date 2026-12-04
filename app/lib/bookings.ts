@@ -165,6 +165,17 @@ export async function deliverBookingCode(booking: Booking, code: string) {
 
 type ConfirmResult = { ok: true } | { ok: false; error: string };
 
+/** Cancels a pending booking inside a transaction so its car shows up in the catalog again. */
+const releaseBooking = (tx: Prisma.TransactionClient, bookingId: string) =>
+  tx.booking.updateMany({
+    where: { id: bookingId, status: "Pending" },
+    data: { status: "Cancelled", confirmationCode: null, codeExpiresAt: null },
+  });
+
+const RELEASED_TOO_MANY =
+  "Too many incorrect codes, so this booking was cancelled and the car is free again. Please book it again.";
+const RELEASED_EXPIRED = "This code has expired, so this booking was cancelled. Please book the car again.";
+
 /**
  * Checks the code the customer typed. A correct code turns the booking from Pending into Confirmed
  * and saves how they chose to pay (UI-2.1; Pay in Person unless they picked something else).
@@ -182,20 +193,26 @@ export async function confirmBooking(
     if (!booking) return { ok: false, error: "Booking not found." };
     if (booking.status === "Confirmed") return { ok: true };
     if (booking.status !== "Pending") return { ok: false, error: "This booking can no longer be confirmed." };
+    // A booking that can't be confirmed any more is cancelled, so it stops holding the car.
     if (!booking.confirmationCode || !booking.codeExpiresAt || booking.codeExpiresAt <= now) {
-      return { ok: false, error: "This code has expired. Please book the car again." };
+      await releaseBooking(tx, booking.id);
+      return { ok: false, error: RELEASED_EXPIRED };
     }
     if (booking.codeAttempts >= MAX_CODE_ATTEMPTS) {
-      return { ok: false, error: "Too many incorrect codes. Please book the car again." };
+      await releaseBooking(tx, booking.id);
+      return { ok: false, error: RELEASED_TOO_MANY };
     }
 
     if (!safeEqual(code, booking.confirmationCode)) {
-      await tx.booking.update({ where: { id: booking.id }, data: { codeAttempts: { increment: 1 } } });
       const left = MAX_CODE_ATTEMPTS - booking.codeAttempts - 1;
-      return {
-        ok: false,
-        error: left > 0 ? `That code is incorrect. ${left} ${left === 1 ? "try" : "tries"} left.` : "Too many incorrect codes. Please book the car again.",
-      };
+      if (left <= 0) {
+        // Last try used up: cancel now instead of holding the car until the code expires.
+        await tx.booking.update({ where: { id: booking.id }, data: { codeAttempts: { increment: 1 } } });
+        await releaseBooking(tx, booking.id);
+        return { ok: false, error: RELEASED_TOO_MANY };
+      }
+      await tx.booking.update({ where: { id: booking.id }, data: { codeAttempts: { increment: 1 } } });
+      return { ok: false, error: `That code is incorrect. ${left} ${left === 1 ? "try" : "tries"} left.` };
     }
 
     // Double-check nobody else confirmed the same dates in the meantime.

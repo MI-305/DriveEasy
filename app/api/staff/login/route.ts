@@ -9,16 +9,26 @@ import { deliverTwoFactorCode, issueCode } from "@/app/lib/twoFactor";
 
 export async function POST(request: Request) {
   try {
-    const { identifier, password } = (await request.json().catch(() => null)) ?? {};
-    if (typeof identifier !== "string" || typeof password !== "string" || !identifier.trim() || !password) {
-      return fail("Credentials are required.", 400);
+    const { id, identifier, password } = (await request.json().catch(() => null)) ?? {};
+    if (
+      typeof id !== "string" ||
+      typeof identifier !== "string" ||
+      typeof password !== "string" ||
+      !id.trim() ||
+      !identifier.trim() ||
+      !password
+    ) {
+      return fail("Staff ID, email and password are required.", 400);
     }
 
-    // Staff can sign in with username or email.
+    // The Staff ID must belong to the same account as the username or email typed.
     const username = identifier.trim();
     const contact = parseContact(username);
     const staff = await db.staff.findFirst({
-      where: { OR: [{ username }, ...(contact ? [contactFilter(contact)] : [])] },
+      where: {
+        id: id.trim(),
+        OR: [{ username }, ...(contact ? [contactFilter(contact)] : [])],
+      },
     });
 
     const passwordOk = await checkPassword(staff?.passwordHash, password);

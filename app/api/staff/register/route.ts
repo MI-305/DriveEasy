@@ -3,16 +3,20 @@ import { db } from "@/app/lib/db";
 import { readContact } from "@/app/lib/contact";
 import { fail } from "@/app/lib/http";
 import { hashPassword, validatePassword } from "@/app/lib/password";
-import { conflictFilter, conflictMessage, isUniqueViolation } from "@/app/lib/registration";
+import { conflictFilter, conflictMessage, isUniqueViolation, validateStaffId } from "@/app/lib/registration";
 import { attachPending } from "@/app/lib/session";
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => null)) ?? {};
+    const id = typeof body.id === "string" ? body.id.trim() : "";
     const username = typeof body.username === "string" ? body.username.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
 
     if (!username || !password) return fail("Username and password are required.", 400);
+
+    const idError = validateStaffId(id);
+    if (idError) return fail(idError, 400);
 
     const passwordError = validatePassword(password);
     if (passwordError) return fail(passwordError, 400);
@@ -21,7 +25,8 @@ export async function POST(request: Request) {
     const contact = readContact(body);
     if (!contact.ok) return fail(contact.error, 400);
 
-    const wanted = { username, email: contact.email };
+    // The typed Staff ID becomes the account's id (instead of a random one).
+    const wanted = { id, username, email: contact.email };
 
     const existing = await db.staff.findFirst({ where: { OR: conflictFilter(wanted) } });
     if (existing) return fail(conflictMessage(existing, wanted, true), 409);
