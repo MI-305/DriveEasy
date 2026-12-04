@@ -249,6 +249,7 @@ export type MaintenanceAlert = {
 export async function readMaintenanceAlerts(): Promise<MaintenanceAlert[]> {
   const rows = await db.car.findMany({
     where: {
+      status: "Maintenance",
       maintenanceReason: { not: null },
       maintenanceLevel: { not: null },
       maintenanceFlaggedAt: { not: null },
